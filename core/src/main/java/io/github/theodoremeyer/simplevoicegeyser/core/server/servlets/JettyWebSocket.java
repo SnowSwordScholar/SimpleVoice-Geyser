@@ -348,6 +348,12 @@ public final class JettyWebSocket {
         }
 
         if (!joinAllowed) {
+            if (webChatAllowed) {
+                if (notifyWaiting) {
+                    sendMessage("waiting", WAITING_FOR_PLAYER_MESSAGE, false);
+                }
+                return false;
+            }
             closeOnError("Access Denied: Missing permission svg.vc.join.", true);
             return false;
         }
@@ -538,6 +544,11 @@ public final class JettyWebSocket {
 
         SvgPlayer onlinePlayer = SvgCore.getPlayerManager().getPlayer(uuid);
         if (onlinePlayer == null) {
+            String savedName = SvgCore.getPasswordManager().getUsername(uuid);
+            joinAllowed = joinAllowed || SvgCore.getPlatform()
+                    .hasAccountPermission(uuid, savedName, "svg.vc.join");
+            webChatAllowed = webChatAllowed || SvgCore.getPlatform()
+                    .hasAccountPermission(uuid, savedName, "svg.vc.webchat");
             return;
         }
 

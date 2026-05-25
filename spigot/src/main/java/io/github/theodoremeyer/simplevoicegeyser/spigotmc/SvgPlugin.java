@@ -11,12 +11,17 @@ import io.github.theodoremeyer.simplevoicegeyser.spigotmc.impl.BukkitLogger;
 import io.github.theodoremeyer.simplevoicegeyser.spigotmc.impl.SvgCommand;
 import io.github.theodoremeyer.simplevoicegeyser.spigotmc.impl.SvgListener;
 import io.github.theodoremeyer.simplevoicegeyser.spigotmc.impl.data.ConfigFile;
+import net.luckperms.api.LuckPerms;
+import net.luckperms.api.model.user.User;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 public class SvgPlugin extends JavaPlugin implements Platform {
 
@@ -128,5 +133,29 @@ public class SvgPlugin extends JavaPlugin implements Platform {
     @Override
     public boolean isDependencyEnabled(String name) {
         return Bukkit.getPluginManager().isPluginEnabled(name);
+    }
+
+    @Override
+    public boolean hasAccountPermission(UUID uuid, String username, String permission) {
+        Player onlinePlayer = Bukkit.getPlayer(uuid);
+        if (onlinePlayer != null) {
+            return onlinePlayer.hasPermission(permission);
+        }
+
+        LuckPerms luckPerms = Bukkit.getServicesManager().load(LuckPerms.class);
+        if (luckPerms == null) {
+            return false;
+        }
+
+        try {
+            User user = luckPerms.getUserManager()
+                    .loadUser(uuid, username)
+                    .get(3, TimeUnit.SECONDS);
+            return user != null
+                    && user.getCachedData().getPermissionData().checkPermission(permission).asBoolean();
+        } catch (Exception e) {
+            logger.error("Failed to check offline permission '" + permission + "' for " + username, e);
+            return false;
+        }
     }
 }

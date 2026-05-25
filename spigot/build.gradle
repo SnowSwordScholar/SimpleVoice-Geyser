@@ -19,6 +19,9 @@ dependencies {
 
     // Simple Voice Chat API
     compileOnly("de.maxhenkel.voicechat:voicechat-api:${voicechat_api_version}")
+
+    // Optional permission backend used for offline web-session permission checks
+    compileOnly("net.luckperms:api:5.4")
 }
 
 tasks.processResources {

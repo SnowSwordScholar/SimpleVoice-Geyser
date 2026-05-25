@@ -6,6 +6,7 @@ import io.github.theodoremeyer.simplevoicegeyser.core.api.data.SvgFile;
 import io.github.theodoremeyer.simplevoicegeyser.core.svc.VoiceChatBridge;
 
 import java.io.File;
+import java.util.UUID;
 
 /**
  * Represents the bridge between a platform like spigot and SVG core
@@ -67,5 +68,15 @@ public interface Platform {
      */
     boolean isDependencyEnabled(String name);
 
+    /**
+     * Checks an account permission even when the player is not currently online.
+     * @param uuid player UUID
+     * @param username last known username
+     * @param permission permission node
+     * @return true if the account has the permission
+     */
+    default boolean hasAccountPermission(UUID uuid, String username, String permission) {
+        return false;
+    }
 
 }
