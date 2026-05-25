@@ -263,6 +263,37 @@ label,
   gap: 12px;
 }
 
+.presence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.presence-item {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #101418;
+  padding: 8px 10px;
+}
+
+.presence-item span,
+.presence-item strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.presence-item span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.presence-item strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 750;
+}
+
 .form-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 120px;
@@ -545,6 +576,10 @@ label,
   #controls-main,
   #controls-dev {
     padding: 12px;
+  }
+
+  .presence-grid {
+    grid-template-columns: 1fr;
   }
 
   .session-panel {

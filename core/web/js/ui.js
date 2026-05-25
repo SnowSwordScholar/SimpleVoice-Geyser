@@ -38,6 +38,10 @@ export function initUI() {
     const rememberCredentials = document.getElementById("rememberCredentials");
     const togglePasswordBtn = document.getElementById("togglePasswordBtn");
     const clearLogBtn = document.getElementById("clearLogBtn");
+    const presenceWeb = document.getElementById("presenceWeb");
+    const presenceMinecraft = document.getElementById("presenceMinecraft");
+    const presenceVoice = document.getElementById("presenceVoice");
+    const presenceChat = document.getElementById("presenceChat");
     const muteBtn = document.getElementById("muteBtn");
     const micIndicator = document.getElementById("micIndicator");
     const sendBtn = document.getElementById("messageButton");
@@ -68,6 +72,7 @@ export function initUI() {
     let muted = false;
     let connectionState = "idle";
     let micRunning = false;
+    let currentPresence = {};
 
     setLogger((msg) => {
         const time = new Date().toLocaleTimeString();
@@ -223,6 +228,14 @@ export function initUI() {
     function setConnectionState(state) {
         connectionState = state;
         document.body.dataset.connectionState = state;
+    }
+
+    function updatePresence(presence = {}) {
+        currentPresence = {...currentPresence, ...presence};
+        presenceWeb.textContent = currentPresence.authenticated ? t("presence.online") : t("presence.offline");
+        presenceMinecraft.textContent = currentPresence.minecraftOnline ? t("presence.online") : t("presence.offline");
+        presenceVoice.textContent = currentPresence.voiceConnected ? t("presence.connected") : t("presence.waiting");
+        presenceChat.textContent = currentPresence.webChatAvailable ? t("presence.available") : t("presence.unavailable");
     }
 
     function thresholdSliderToEnergy(value) {
@@ -400,6 +413,8 @@ export function initUI() {
             stopMicIfRunning();
             pttController.reset();
             updateConnectionUi(false);
+            currentPresence = {};
+            updatePresence();
             return;
         }
 
@@ -417,7 +432,7 @@ export function initUI() {
             return;
         }
 
-        connect(form.username.value, form.password.value, async (connected, username, state, message) => {
+        connect(form.username.value, form.password.value, async (connected, username, state, message, presence) => {
             if (connected) {
                 updateConnectionUi(true, username);
 
@@ -433,10 +448,14 @@ export function initUI() {
             } else if (state === "waiting") {
                 pttController.reset();
                 updateWaitingForGameUi(message);
+            } else if (state === "presence") {
+                updatePresence(presence);
             } else {
                 stopMicIfRunning();
                 pttController.reset();
                 updateConnectionUi(false);
+                currentPresence = {};
+                updatePresence();
             }
         });
     });
@@ -487,6 +506,7 @@ export function initUI() {
         updateMuteButton();
         updatePasswordToggleLabel();
         updateVadSettings();
+        updatePresence();
         pttController.refreshLabels();
 
         switch (connectionState) {
@@ -515,4 +535,5 @@ export function initUI() {
     updateDevToggleLabel(false);
     updateMuteButton();
     updatePasswordToggleLabel();
+    updatePresence();
 }

@@ -44,6 +44,8 @@ public final class JettyWebSocket {
     private static final int MAX_CHAT_MESSAGE_CHARS = 256;
     private static final String WAITING_FOR_PLAYER_MESSAGE =
             "Authenticated. Waiting for Minecraft client to join.";
+    private static final String WAITING_FOR_PLAYER_WITH_CHAT_MESSAGE =
+            "Authenticated. Minecraft client is offline; voice is waiting, web chat is available.";
     private static final String WAITING_FOR_VOICE_CONNECTION_MESSAGE =
             "Authenticated. Waiting for Simple Voice Chat connection.";
     private static final String PLAYER_LEFT_WAITING_MESSAGE =
@@ -289,6 +291,8 @@ public final class JettyWebSocket {
 
         loginAccepted = true;
         AUTH_RATE_LIMITER.reset(authKey);
+        refreshOnlinePermissions();
+        sendPresence();
 
         if (!tryAttachVoiceBridge()) {
             scheduleAttachRetry();
@@ -324,6 +328,7 @@ public final class JettyWebSocket {
 
         player = null;
         sendMessage("waiting", message == null ? PLAYER_LEFT_WAITING_MESSAGE : message, false);
+        sendPresence();
         scheduleAttachRetry();
     }
 
@@ -342,7 +347,8 @@ public final class JettyWebSocket {
 
         if (player == null) {
             if (notifyWaiting) {
-                sendMessage("waiting", WAITING_FOR_PLAYER_MESSAGE, false);
+                sendMessage("waiting", waitingForPlayerMessage(), false);
+                sendPresence();
             }
             return false;
         }
@@ -350,7 +356,8 @@ public final class JettyWebSocket {
         if (!joinAllowed) {
             if (webChatAllowed) {
                 if (notifyWaiting) {
-                    sendMessage("waiting", WAITING_FOR_PLAYER_MESSAGE, false);
+                    sendMessage("waiting", waitingForPlayerMessage(), false);
+                    sendPresence();
                 }
                 return false;
             }
@@ -371,6 +378,7 @@ public final class JettyWebSocket {
         if (SvgCore.getBridge().getVcServerApi() == null) {
             if (notifyWaiting) {
                 sendMessage("waiting", WAITING_FOR_VOICE_CONNECTION_MESSAGE, false);
+                sendPresence();
             }
             return false;
         }
@@ -381,6 +389,7 @@ public final class JettyWebSocket {
         if (connection == null) {
             if (notifyWaiting) {
                 sendMessage("waiting", WAITING_FOR_VOICE_CONNECTION_MESSAGE, false);
+                sendPresence();
             }
             return false;
         }
@@ -407,6 +416,7 @@ public final class JettyWebSocket {
             SvgCore.getBridge().unregisterAudioListener(uuid);
             if (notifyWaiting) {
                 sendMessage("waiting", WAITING_FOR_VOICE_CONNECTION_MESSAGE, false);
+                sendPresence();
             }
             return false;
         }
@@ -414,6 +424,7 @@ public final class JettyWebSocket {
         voiceAttached = true;
         cancelAttachRetry();
         sendMessage("status", "Connected as " + player.getName() + ".", false);
+        sendPresence();
         SvgCore.getLogger().info("[WebSocket] " + player.getName() + " attached voice bridge with UUID: " + uuid);
         return true;
     }
@@ -473,7 +484,8 @@ public final class JettyWebSocket {
                     if (joinAllowed || webChatAllowed) {
                         attachRetryDeadline = System.currentTimeMillis()
                                 + Duration.ofSeconds(Math.max(5, SvgCore.getConfig().VC_TIMEOUT.get())).toMillis();
-                        sendMessage("waiting", WAITING_FOR_PLAYER_MESSAGE, false);
+                        sendMessage("waiting", waitingForPlayerMessage(), false);
+                        sendPresence();
                         return;
                     }
                     closeOnError("Timeout: You didn’t join the server in time.", false);
@@ -511,6 +523,7 @@ public final class JettyWebSocket {
 
         if (!webChatAllowed) {
             sendMessage("error", "Access Denied: Missing permission svg.vc.webchat.", false);
+            sendPresence();
             return;
         }
 
@@ -555,6 +568,47 @@ public final class JettyWebSocket {
         player = onlinePlayer;
         joinAllowed = joinAllowed || onlinePlayer.hasPermission("svg.vc.join");
         webChatAllowed = webChatAllowed || onlinePlayer.hasPermission("svg.vc.webchat");
+    }
+
+    private String waitingForPlayerMessage() {
+        return SvgCore.getConfig().WEB_CHAT_ENABLED.get() && webChatAllowed
+                ? WAITING_FOR_PLAYER_WITH_CHAT_MESSAGE
+                : WAITING_FOR_PLAYER_MESSAGE;
+    }
+
+    private void sendPresence() {
+        if (session == null || !session.isOpen()) {
+            return;
+        }
+
+        refreshOnlinePermissions();
+        boolean minecraftOnline = uuid != null && SvgCore.getPlayerManager().isPlayerOnline(uuid);
+        boolean webChatAvailable = loginAccepted && SvgCore.getConfig().WEB_CHAT_ENABLED.get() && webChatAllowed;
+
+        JSONObject json = new JSONObject();
+        json.put("type", "presence");
+        json.put("message", presenceMessage(minecraftOnline, webChatAvailable));
+        json.put("authenticated", loginAccepted);
+        json.put("minecraftOnline", minecraftOnline);
+        json.put("voiceConnected", voiceAttached);
+        json.put("webChatAvailable", webChatAvailable);
+        sendJson(json);
+    }
+
+    private String presenceMessage(boolean minecraftOnline, boolean webChatAvailable) {
+        if (!loginAccepted) {
+            return "Web session is offline.";
+        }
+        if (voiceAttached) {
+            return "Web voice tab is connected to Simple Voice Chat.";
+        }
+        if (minecraftOnline) {
+            return "Minecraft client is online; waiting for Simple Voice Chat connection.";
+        }
+        if (webChatAvailable) {
+            return "Minecraft client is offline; web chat is available.";
+        }
+        return "Minecraft client is offline; voice is waiting.";
     }
 
     /**
@@ -801,11 +855,7 @@ public final class JettyWebSocket {
         sendMessage(type, message, log, false);
     }
 
-    private void sendMessage(String type, String message, boolean log, boolean fatal) {
-        JSONObject json = new JSONObject();
-        json.put("type", type);
-        json.put("message", message);
-        json.put("fatal", fatal);
+    private void sendJson(JSONObject json) {
         try {
             if (session != null && session.isOpen()) {
                 session.getRemote().sendString(json.toString());
@@ -813,6 +863,14 @@ public final class JettyWebSocket {
         } catch (IOException e) {
             SvgCore.getLogger().severe(e.toString());
         }
+    }
+
+    private void sendMessage(String type, String message, boolean log, boolean fatal) {
+        JSONObject json = new JSONObject();
+        json.put("type", type);
+        json.put("message", message);
+        json.put("fatal", fatal);
+        sendJson(json);
 
 
         if (player != null) {

@@ -49,7 +49,9 @@ function createSocket(onStatusChange) {
                 const message = typeof data.message === "string"
                     ? translateServerMessage(data.message)
                     : JSON.stringify(data);
-                log(`${translateMessageType(data.type || "info")}: ${message}`);
+                if (data.type !== "presence") {
+                    log(`${translateMessageType(data.type || "info")}: ${message}`);
+                }
 
                 if (lastCredentials && data.type === "status" && isAuthenticatedStatus(data.message)) {
                     onStatusChange(true, lastCredentials.username);
@@ -57,6 +59,10 @@ function createSocket(onStatusChange) {
 
                 if (data.type === "waiting") {
                     onStatusChange(false, null, "waiting", message);
+                }
+
+                if (data.type === "presence") {
+                    onStatusChange(false, null, "presence", message, data);
                 }
 
             } catch {
