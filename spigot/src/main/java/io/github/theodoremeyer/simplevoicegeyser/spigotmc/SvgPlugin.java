@@ -185,13 +185,14 @@ public class SvgPlugin extends JavaPlugin implements Platform {
             if (player == null) {
                 if (!online) {
                     originalPlayerListNames.remove(uuid);
+                    originalPlayerListFooters.remove(uuid);
                 }
                 updateWebPresenceFooter();
                 return;
             }
 
             if (online) {
-                originalPlayerListNames.putIfAbsent(uuid, player.getPlayerListName());
+                originalPlayerListNames.putIfAbsent(uuid, safePlayerListName(player));
                 String baseName = player.getName();
                 player.setPlayerListName(ChatColor.AQUA + "[Web] " + ChatColor.RESET + baseName);
                 updateWebPresenceFooter();
@@ -216,7 +217,7 @@ public class SvgPlugin extends JavaPlugin implements Platform {
             for (Map.Entry<UUID, String> entry : webPresenceNames.entrySet()) {
                 Player player = Bukkit.getPlayer(entry.getKey());
                 if (player != null) {
-                    originalPlayerListNames.putIfAbsent(entry.getKey(), player.getPlayerListName());
+                    originalPlayerListNames.putIfAbsent(entry.getKey(), safePlayerListName(player));
                     player.setPlayerListName(ChatColor.AQUA + "[Web] " + ChatColor.RESET + player.getName());
                 }
             }
@@ -262,7 +263,7 @@ public class SvgPlugin extends JavaPlugin implements Platform {
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (hasWebUsers) {
-                originalPlayerListFooters.putIfAbsent(player.getUniqueId(), player.getPlayerListFooter());
+                originalPlayerListFooters.putIfAbsent(player.getUniqueId(), safePlayerListFooter(player));
                 player.setPlayerListFooter(footer);
                 continue;
             }
@@ -294,5 +295,15 @@ public class SvgPlugin extends JavaPlugin implements Platform {
         }
         String cleaned = ChatColor.stripColor(username).trim();
         return cleaned.isEmpty() ? uuid.toString() : cleaned;
+    }
+
+    private String safePlayerListName(Player player) {
+        String playerListName = player.getPlayerListName();
+        return playerListName != null ? playerListName : player.getName();
+    }
+
+    private String safePlayerListFooter(Player player) {
+        String footer = player.getPlayerListFooter();
+        return footer != null ? footer : "";
     }
 }
