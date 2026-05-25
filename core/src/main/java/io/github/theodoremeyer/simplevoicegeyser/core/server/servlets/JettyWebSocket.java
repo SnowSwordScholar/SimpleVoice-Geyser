@@ -229,6 +229,10 @@ public final class JettyWebSocket {
             String displayName = (username != null) ? username : uuid.toString();
             SvgCore.getLogger().info("[WebSocket] WebSocket for " + displayName + " closed: " + statusCode + " - " + reason);
 
+            if (SvgCore.getWsManager().isCurrentClient(uuid, session)) {
+                setWebPresenceIndicator(false);
+            }
+
             if (voiceAttached || audioSender != null) {
                 detachVoiceBridge();
             }
@@ -292,6 +296,7 @@ public final class JettyWebSocket {
         loginAccepted = true;
         AUTH_RATE_LIMITER.reset(authKey);
         refreshOnlinePermissions();
+        setWebPresenceIndicator(true);
         sendPresence();
 
         if (!tryAttachVoiceBridge()) {
@@ -307,6 +312,14 @@ public final class JettyWebSocket {
      */
     public synchronized boolean tryAttachVoiceBridge() {
         return tryAttachVoiceBridge(true);
+    }
+
+    /**
+     * Checks whether the authenticated web session is still connected.
+     * @return true when this web tab is logged in and open
+     */
+    public boolean isWebSessionActive() {
+        return loginAccepted && session != null && session.isOpen();
     }
 
     /**
@@ -352,6 +365,8 @@ public final class JettyWebSocket {
             }
             return false;
         }
+
+        setWebPresenceIndicator(true);
 
         if (!joinAllowed) {
             if (webChatAllowed) {
@@ -463,6 +478,15 @@ public final class JettyWebSocket {
         SvgCore.getBridge().unregisterAudioListener(uuid);
         audioSender = null;
         voiceAttached = false;
+    }
+
+    private void setWebPresenceIndicator(boolean online) {
+        if (uuid == null) {
+            return;
+        }
+
+        String username = player != null ? player.getName() : SvgCore.getPasswordManager().getUsername(uuid);
+        SvgCore.getPlatform().setWebPresenceIndicator(uuid, username, online);
     }
 
     private void scheduleAttachRetry() {

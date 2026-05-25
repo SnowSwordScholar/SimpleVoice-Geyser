@@ -25,6 +25,7 @@ public class SvgListener implements Listener {
             player.sendMessage(ChatColor.DARK_GREEN + Messages.msg("hint.joinWebsite"));
         }
         SvgCore.getPlayerManager().addPlayer(new BukkitPlayer(player));
+        SvgCore.getPlatform().refreshWebPresenceIndicators();
     }
 
     @EventHandler

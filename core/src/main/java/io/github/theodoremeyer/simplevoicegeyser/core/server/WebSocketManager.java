@@ -60,6 +60,16 @@ public final class WebSocketManager {
     }
 
     /**
+     * Checks whether a websocket session is still the active session for this account.
+     * @param uuid player UUID
+     * @param session websocket session
+     * @return true when the session is current
+     */
+    public boolean isCurrentClient(UUID uuid, Session session) {
+        return uuid != null && session != null && clients.get(uuid) == session;
+    }
+
+    /**
      * Removes closed voice chat player session to prevent problems
      * This method needs to be fixed
      * @param uuid uuid of websocket to disconnect
@@ -97,6 +107,8 @@ public final class WebSocketManager {
     public boolean disconnectClient(UUID uuid) {
         Session session = clients.remove(uuid);
         sockets.remove(uuid);
+        SvgCore.getPlatform().setWebPresenceIndicator(uuid,
+                uuid == null ? null : SvgCore.getPasswordManager().getUsername(uuid), false);
         if (session != null && session.isOpen()) { //make sure the session exists
             session.close(); //close session
             return true;
@@ -113,6 +125,8 @@ public final class WebSocketManager {
     public void disconnectClient(UUID uuid, int statusCode, String reason) {
         Session session = clients.remove(uuid);
         sockets.remove(uuid);
+        SvgCore.getPlatform().setWebPresenceIndicator(uuid,
+                uuid == null ? null : SvgCore.getPasswordManager().getUsername(uuid), false);
         if (session != null && session.isOpen()) {
             session.close(statusCode, reason);
         }
@@ -126,6 +140,7 @@ public final class WebSocketManager {
         UUID uuid = player.getUniqueId();
         JettyWebSocket socket = sockets.get(uuid);
         if (socket != null) {
+            SvgCore.getPlatform().setWebPresenceIndicator(uuid, player.getName(), false);
             socket.pauseVoiceBridge("Minecraft client left the game. Waiting for it to rejoin.");
         }
     }
@@ -137,6 +152,9 @@ public final class WebSocketManager {
     public void playerJoin(SvgPlayer player) {
         JettyWebSocket socket = sockets.get(player.getUniqueId());
         if (socket != null) {
+            if (socket.isWebSessionActive()) {
+                SvgCore.getPlatform().setWebPresenceIndicator(player.getUniqueId(), player.getName(), true);
+            }
             socket.tryAttachVoiceBridge();
             socket.receiveViewerPresence(player.getName() + " has a web voice tab open.");
         }

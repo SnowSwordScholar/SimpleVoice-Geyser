@@ -79,4 +79,18 @@ public interface Platform {
         return false;
     }
 
+    /**
+     * Shows or clears a web presence marker for an online Minecraft player.
+     * Platforms that cannot safely edit the player list can leave this as a no-op.
+     * @param uuid player UUID
+     * @param username last known username
+     * @param online true when the web session is authenticated and connected
+     */
+    default void setWebPresenceIndicator(UUID uuid, String username, boolean online) {}
+
+    /**
+     * Re-applies web presence markers to online players.
+     */
+    default void refreshWebPresenceIndicators() {}
+
 }

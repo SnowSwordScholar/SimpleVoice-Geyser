@@ -20,7 +20,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 public class SvgPlugin extends JavaPlugin implements Platform {
@@ -30,6 +35,9 @@ public class SvgPlugin extends JavaPlugin implements Platform {
     private ConfigFile configFile;
 
     private BukkitLogger logger;
+    private final Map<UUID, String> originalPlayerListNames = new ConcurrentHashMap<>();
+    private final Map<UUID, String> originalPlayerListFooters = new ConcurrentHashMap<>();
+    private final Map<UUID, String> webPresenceNames = new ConcurrentHashMap<>();
 
     //JAVA PLUGIN
     @Override
@@ -76,6 +84,7 @@ public class SvgPlugin extends JavaPlugin implements Platform {
 
     @Override
     public void onDisable() {
+        restoreWebPresenceIndicators();
         SvgCore.getWsManager().disconnectAllClients();
     }
 
@@ -157,5 +166,133 @@ public class SvgPlugin extends JavaPlugin implements Platform {
             logger.error("Failed to check offline permission '" + permission + "' for " + username, e);
             return false;
         }
+    }
+
+    @Override
+    public void setWebPresenceIndicator(UUID uuid, String username, boolean online) {
+        if (uuid == null) {
+            return;
+        }
+
+        Runnable task = () -> {
+            if (online) {
+                webPresenceNames.put(uuid, sanitizePresenceName(username, uuid));
+            } else {
+                webPresenceNames.remove(uuid);
+            }
+
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null) {
+                if (!online) {
+                    originalPlayerListNames.remove(uuid);
+                }
+                updateWebPresenceFooter();
+                return;
+            }
+
+            if (online) {
+                originalPlayerListNames.putIfAbsent(uuid, player.getPlayerListName());
+                String baseName = player.getName();
+                player.setPlayerListName(ChatColor.AQUA + "[Web] " + ChatColor.RESET + baseName);
+                updateWebPresenceFooter();
+                return;
+            }
+
+            String originalName = originalPlayerListNames.remove(uuid);
+            player.setPlayerListName(originalName != null ? originalName : player.getName());
+            updateWebPresenceFooter();
+        };
+
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+        } else {
+            Bukkit.getScheduler().runTask(this, task);
+        }
+    }
+
+    @Override
+    public void refreshWebPresenceIndicators() {
+        Runnable task = () -> {
+            for (Map.Entry<UUID, String> entry : webPresenceNames.entrySet()) {
+                Player player = Bukkit.getPlayer(entry.getKey());
+                if (player != null) {
+                    originalPlayerListNames.putIfAbsent(entry.getKey(), player.getPlayerListName());
+                    player.setPlayerListName(ChatColor.AQUA + "[Web] " + ChatColor.RESET + player.getName());
+                }
+            }
+            updateWebPresenceFooter();
+        };
+
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+        } else {
+            Bukkit.getScheduler().runTask(this, task);
+        }
+    }
+
+    private void restoreWebPresenceIndicators() {
+        Runnable task = () -> {
+            for (Map.Entry<UUID, String> entry : originalPlayerListNames.entrySet()) {
+                Player player = Bukkit.getPlayer(entry.getKey());
+                if (player != null) {
+                    player.setPlayerListName(entry.getValue());
+                }
+            }
+            for (Map.Entry<UUID, String> entry : originalPlayerListFooters.entrySet()) {
+                Player player = Bukkit.getPlayer(entry.getKey());
+                if (player != null) {
+                    player.setPlayerListFooter(entry.getValue());
+                }
+            }
+            originalPlayerListNames.clear();
+            originalPlayerListFooters.clear();
+            webPresenceNames.clear();
+        };
+
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+        } else {
+            Bukkit.getScheduler().runTask(this, task);
+        }
+    }
+
+    private void updateWebPresenceFooter() {
+        String footer = buildWebPresenceFooter();
+        boolean hasWebUsers = !webPresenceNames.isEmpty();
+
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (hasWebUsers) {
+                originalPlayerListFooters.putIfAbsent(player.getUniqueId(), player.getPlayerListFooter());
+                player.setPlayerListFooter(footer);
+                continue;
+            }
+
+            String originalFooter = originalPlayerListFooters.remove(player.getUniqueId());
+            player.setPlayerListFooter(originalFooter != null ? originalFooter : "");
+        }
+    }
+
+    private String buildWebPresenceFooter() {
+        if (webPresenceNames.isEmpty()) {
+            return "";
+        }
+
+        List<String> names = new ArrayList<>(webPresenceNames.values());
+        Collections.sort(names);
+        int shown = Math.min(12, names.size());
+        String visibleNames = String.join(ChatColor.GRAY + ", " + ChatColor.RESET,
+                names.subList(0, shown));
+        if (names.size() > shown) {
+            visibleNames += ChatColor.GRAY + " +" + (names.size() - shown);
+        }
+        return ChatColor.AQUA + "Web 在线: " + ChatColor.RESET + visibleNames;
+    }
+
+    private String sanitizePresenceName(String username, UUID uuid) {
+        if (username == null || username.isBlank()) {
+            return uuid.toString();
+        }
+        String cleaned = ChatColor.stripColor(username).trim();
+        return cleaned.isEmpty() ? uuid.toString() : cleaned;
     }
 }
