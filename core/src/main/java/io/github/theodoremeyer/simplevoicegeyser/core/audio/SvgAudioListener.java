@@ -5,8 +5,6 @@ import de.maxhenkel.voicechat.api.audiolistener.PlayerAudioListener;
 import de.maxhenkel.voicechat.api.opus.OpusDecoder;
 import de.maxhenkel.voicechat.api.packets.SoundPacket;
 import io.github.theodoremeyer.simplevoicegeyser.core.SvgCore;
-import io.github.theodoremeyer.simplevoicegeyser.core.api.chat.SvgColor;
-import io.github.theodoremeyer.simplevoicegeyser.core.api.sender.SvgPlayer;
 import org.eclipse.jetty.websocket.api.Session;
 
 import java.nio.ByteBuffer;
@@ -81,17 +79,10 @@ public final class SvgAudioListener {
                 .setPacketListener(this::onAudioReceived)
                 .build();
 
-        SvgPlayer player = SvgCore.getPlayerManager().getPlayer(listenerId);
         if (serverApi.registerAudioListener(listener)) { //make sure SVC successfully registered
             SvgCore.getLogger().info("[VCBridge] Registered audio listener for: " + listenerId);
-            if (player != null) {
-                player.sendMessage(SvgCore.getPrefix() + SvgColor.AQUA + "Registered Audio listener!");
-            }
         } else {
             SvgCore.getLogger().warning("[VCBridge] Failed to register audio listener for: " + listenerId);
-            if (player != null) {
-                player.sendMessage(SvgCore.getPrefix() + SvgColor.RED + "Failed to register Audio Listener.");
-            }
         }
     }
 

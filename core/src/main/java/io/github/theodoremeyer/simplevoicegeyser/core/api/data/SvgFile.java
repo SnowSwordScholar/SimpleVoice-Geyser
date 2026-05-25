@@ -88,4 +88,12 @@ public abstract class SvgFile {
      * @return the value
      */
     public abstract double getDouble(String path, double def);
+
+    /**
+     * Get a string list.
+     * @param path the path
+     * @param def the default
+     * @return the value
+     */
+    public abstract java.util.List<String> getStringList(String path, java.util.List<String> def);
 }

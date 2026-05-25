@@ -2,6 +2,7 @@ package io.github.theodoremeyer.simplevoicegeyser.core.server;
 
 import io.github.theodoremeyer.simplevoicegeyser.core.SvgCore;
 import io.github.theodoremeyer.simplevoicegeyser.core.api.sender.SvgPlayer;
+import io.github.theodoremeyer.simplevoicegeyser.core.server.servlets.JettyWebSocket;
 import org.eclipse.jetty.websocket.api.Session;
 import org.json.JSONObject;
 
@@ -25,15 +26,18 @@ public final class WebSocketManager {
      * A list of Websockets that are actively connected
      */
     private final Map<UUID, Session> clients = new ConcurrentHashMap<>();
+    private final Map<UUID, JettyWebSocket> sockets = new ConcurrentHashMap<>();
 
     /**
      * Add a Websocket to the list
      * @param uuid uuid of session, usually player session is associated to.
      * @param session session/websocket of the client
+     * @param socket websocket handler
      * @return true/false whether it did it successfully.
      */
-    public boolean addClient(UUID uuid, Session session) {
+    public boolean addClient(UUID uuid, Session session, JettyWebSocket socket) {
         Session old = clients.put(uuid, session);
+        sockets.put(uuid, socket);
 
         if (old != null && old != session && old.isOpen()) {
             try {
@@ -76,6 +80,7 @@ public final class WebSocketManager {
         }
 
         clients.remove(uuid);
+        sockets.remove(uuid);
 
         if (session.isOpen()) {
             try {
@@ -91,6 +96,7 @@ public final class WebSocketManager {
      */
     public boolean disconnectClient(UUID uuid) {
         Session session = clients.remove(uuid);
+        sockets.remove(uuid);
         if (session != null && session.isOpen()) { //make sure the session exists
             session.close(); //close session
             return true;
@@ -106,6 +112,7 @@ public final class WebSocketManager {
      */
     public void disconnectClient(UUID uuid, int statusCode, String reason) {
         Session session = clients.remove(uuid);
+        sockets.remove(uuid);
         if (session != null && session.isOpen()) {
             session.close(statusCode, reason);
         }
@@ -117,8 +124,21 @@ public final class WebSocketManager {
      */
     public void playerLeave(SvgPlayer player) {
         UUID uuid = player.getUniqueId();
-        sendJson(uuid, "error", player.getName() + " left the game.", true);
-        disconnectClient(uuid, 4003, "Player left the game.");
+        JettyWebSocket socket = sockets.get(uuid);
+        if (socket != null) {
+            socket.pauseVoiceBridge("Minecraft client left the game. Waiting for it to rejoin.");
+        }
+    }
+
+    /**
+     * Attempts to attach any authenticated waiting websocket when a player joins.
+     * @param player player that joined
+     */
+    public void playerJoin(SvgPlayer player) {
+        JettyWebSocket socket = sockets.get(player.getUniqueId());
+        if (socket != null) {
+            socket.tryAttachVoiceBridge();
+        }
     }
 
     /**

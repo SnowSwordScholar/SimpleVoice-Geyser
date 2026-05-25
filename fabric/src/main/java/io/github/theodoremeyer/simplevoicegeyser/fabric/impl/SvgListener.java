@@ -2,6 +2,7 @@ package io.github.theodoremeyer.simplevoicegeyser.fabric.impl;
 
 import io.github.theodoremeyer.simplevoicegeyser.core.SvgCore;
 import io.github.theodoremeyer.simplevoicegeyser.core.api.sender.SvgPlayer;
+import io.github.theodoremeyer.simplevoicegeyser.core.i18n.Messages;
 import io.github.theodoremeyer.simplevoicegeyser.fabric.impl.sender.FabricPlayer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.chat.Component;
@@ -23,15 +24,15 @@ public class SvgListener {
             ServerPlayer player = handler.player;
 
             player.sendSystemMessage(
-                    Component.literal("This Server Uses SimpleVoice-Geyser")
+                    Component.literal(Messages.msg("hint.serverUses"))
             );
 
             player.sendSystemMessage(
-                    Component.literal("To set it up, run /svg pswd [password]")
+                    Component.literal(Messages.msg("hint.setup"))
             );
 
             player.sendSystemMessage(
-                    Component.literal("Then join via the server SVG website")
+                    Component.literal(Messages.msg("hint.joinWebsite"))
             );
 
             SvgCore.getPlayerManager().addPlayer(

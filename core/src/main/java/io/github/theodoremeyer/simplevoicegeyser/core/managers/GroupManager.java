@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -30,6 +31,7 @@ public final class GroupManager {
      * Groups that are listed/Available
      */
     private final Map<String, Group> groups = new ConcurrentHashMap<>(); //list of active groups
+    private final Map<UUID, String> lastJoinedGroups = new ConcurrentHashMap<>();
 
     /**
      * Create a group manager to control groups with
@@ -62,6 +64,7 @@ public final class GroupManager {
             } else {
                 if (connection != null) {
                     connection.setGroup(groups.get(groupName));
+                    lastJoinedGroups.put(SvgPlayer.getUniqueId(), groupName);
                     SvgPlayer.sendMessage(SvgCore.getPrefix() + SvgColor.DARK_BLUE + "joined Group " + groupName);
                     return true;
                 } else {
@@ -94,6 +97,7 @@ public final class GroupManager {
                 SvgPlayer.sendMessage(SvgCore.getPrefix() + SvgColor.RED + "Leaving Group: " + connection.getGroup().getName());
             }
             connection.setGroup(group);
+            lastJoinedGroups.put(SvgPlayer.getUniqueId(), group.getName());
             SvgPlayer.sendMessage(SvgCore.getPrefix() + SvgColor.BLUE + "Joined Group: " + group.getName());
             return true;
         } else {
@@ -170,11 +174,10 @@ public final class GroupManager {
                     + group.getName() + "' (" + group.getId() + "): " + e.getMessage());
         }
 
-        // Debug getLogger password state
         SvgCore.debug("[GROUPS]", "svgPlayer: " + svgPlayer.getName()
                 + " | Group: " + groupName
-                + " | Provided Password: " + password
-                + " | Actual Password: " + groupPassword);
+                + " | Password Provided: " + (password != null && !password.isEmpty())
+                + " | Group Has Password: " + (groupPassword != null && !groupPassword.isEmpty()));
 
         // Handle password check safely
         if (groupPassword != null) {
@@ -197,6 +200,7 @@ public final class GroupManager {
         }
 
         connection.setGroup(group);
+        lastJoinedGroups.put(svgPlayer.getUniqueId(), group.getName());
 
         SvgCore.debug("[SVG]", svgPlayer.getName()
                 + " successfully joined group '" + groupName + "'");
@@ -245,7 +249,49 @@ public final class GroupManager {
         if (connection == null) return; //if SvgPlayer exists
 
         connection.setGroup(null); //set the SvgPlayers group to a group that doesn't exist
+        lastJoinedGroups.remove(SvgPlayer.getUniqueId());
         SvgPlayer.sendMessage("[SVG] You left your group.");
+    }
+
+    /**
+     * Stores the player's current group so reconnects can restore it.
+     * @param svgPlayer player to remember
+     */
+    public void rememberJoinedGroup(SvgPlayer svgPlayer) {
+        getJoinedGroupName(svgPlayer).ifPresent(groupName ->
+                lastJoinedGroups.put(svgPlayer.getUniqueId(), groupName)
+        );
+    }
+
+    /**
+     * Restores the player's remembered group without asking for its password again.
+     * @param svgPlayer player to restore
+     * @return whether a group was restored or already present
+     */
+    public boolean restoreRememberedGroup(SvgPlayer svgPlayer) {
+        VoicechatServerApi api = getApi();
+        if (api == null) return false;
+
+        VoicechatConnection connection = api.getConnectionOf(svgPlayer.getUniqueId());
+        if (connection == null) return false;
+
+        if (connection.isInGroup()) {
+            rememberJoinedGroup(svgPlayer);
+            return true;
+        }
+
+        String groupName = lastJoinedGroups.get(svgPlayer.getUniqueId());
+        if (groupName == null) return false;
+
+        Group group = groups.get(groupName);
+        if (group == null) {
+            lastJoinedGroups.remove(svgPlayer.getUniqueId());
+            return false;
+        }
+
+        connection.setGroup(group);
+        svgPlayer.sendMessage(SvgCore.getPrefix() + SvgColor.BLUE + "Joined Group: " + group.getName());
+        return true;
     }
 
     /**
@@ -279,6 +325,11 @@ public final class GroupManager {
      * @return whether they can create it or not
      */
     public boolean canCreate(SvgPlayer svgPlayer, String type, boolean persistent) {
+
+        boolean customType = !type.equalsIgnoreCase("open");
+        if (customType && !svgPlayer.hasPermission("svg.vc.group.type")) {
+            return false;
+        }
 
         if (type.equalsIgnoreCase("isolated")
                 && !svgPlayer.hasPermission("svg.vc.group.type.isolated")) {

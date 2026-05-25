@@ -4,6 +4,7 @@ import io.github.theodoremeyer.simplevoicegeyser.core.SvgCore;
 import net.luckperms.api.LuckPerms;
 import net.luckperms.api.model.user.User;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
 
 import java.lang.reflect.Method;
 
@@ -36,17 +37,21 @@ public class LuckPermsHook {
 
     public boolean hasPermission(ServerPlayer player, String permission) {
         if (!available) {
-            SvgCore.getLogger().warning("[Perms] No permission API available, defaulting to true.");
-            return true;
+            SvgCore.getLogger().warning("[Perms] No permission API available, falling back to operator-only access.");
+            return isOperator(player);
         }
 
         try {
             return Internal.check(api, player, permission);
         } catch (Throwable e) {
             SvgCore.getLogger().error("[Perms] Failed to check permission '" 
-                    + permission + "' for " + player.getName() + ", defaulting to true.", e);
-            return true;
+                    + permission + "' for " + player.getName() + ", falling back to operator-only access.", e);
+            return isOperator(player);
         }
+    }
+
+    private static boolean isOperator(ServerPlayer player) {
+        return player.level().getServer().getPlayerList().isOp(new NameAndId(player.getGameProfile()));
     }
 
     /**
@@ -60,8 +65,8 @@ public class LuckPermsHook {
             User user = api.getUserManager().getUser(player.getUUID());
 
             if (user == null) {
-                SvgCore.getLogger().warning("[Perms] LuckPerms user not loaded, defaulting to true.");
-                return true;
+                SvgCore.getLogger().warning("[Perms] LuckPerms user not loaded, falling back to operator-only access.");
+                return isOperator(player);
             }
 
             return user.getCachedData().getPermissionData().checkPermission(permission).asBoolean();

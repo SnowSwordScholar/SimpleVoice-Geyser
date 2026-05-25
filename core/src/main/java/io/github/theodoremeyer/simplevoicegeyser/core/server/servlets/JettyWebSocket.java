@@ -14,11 +14,18 @@ import org.eclipse.jetty.websocket.api.annotations.*;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Websocket session Class.
@@ -29,6 +36,25 @@ public final class JettyWebSocket {
      * Standard code for fatal errors
      */
     private static final int FATAL_CLOSE_CODE = 4003;
+    private static final int POLICY_VIOLATION_CLOSE_CODE = 1008;
+    private static final int INVALID_PAYLOAD_CLOSE_CODE = 1007;
+    private static final int MESSAGE_TOO_LARGE_CLOSE_CODE = 1009;
+    private static final int AUDIO_FRAME_BYTES = 1920;
+    private static final int MAX_TEXT_MESSAGE_CHARS = 4096;
+    private static final int MAX_CHAT_MESSAGE_CHARS = 256;
+    private static final String WAITING_FOR_PLAYER_MESSAGE =
+            "Authenticated. Waiting for Minecraft client to join.";
+    private static final String WAITING_FOR_VOICE_CONNECTION_MESSAGE =
+            "Authenticated. Waiting for Simple Voice Chat connection.";
+    private static final String PLAYER_LEFT_WAITING_MESSAGE =
+            "Minecraft client left the game. Waiting for it to rejoin.";
+
+    private static final ScheduledExecutorService ATTACH_RETRY_EXECUTOR =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "SVG-WebSocket-Attach-Retry");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     /**
      * Automatic reason, if it's not defined.
@@ -41,8 +67,7 @@ public final class JettyWebSocket {
      * This helps protect against brute-force attacks while allowing legitimate users to retry after a short period.
      * If this is triggered, easy reset of /svg pswd
      */
-    private static final AuthRateLimiter AUTH_RATE_LIMITER =
-            new AuthRateLimiter(5, Duration.ofMinutes(1), Duration.ofMinutes(5));
+    private static final AuthRateLimiter AUTH_RATE_LIMITER = new AuthRateLimiter();
 
     /**
      * The Session that is the audio client.
@@ -58,13 +83,17 @@ public final class JettyWebSocket {
      */
     private SvgPlayer player;
     /**
-     * Whether the user has logged in
+     * Whether the user has logged in and the voice bridge is active
      */
     private boolean authenticated = false;
+    private boolean loginAccepted = false;
     /**
      * AudioSender associated with this.
      */
     private SvgAudioSender audioSender;
+    private boolean originAccepted = false;
+    private ScheduledFuture<?> attachRetryTask;
+    private long attachRetryDeadline;
 
     /**
      * Create a websocket connection with a client
@@ -80,6 +109,14 @@ public final class JettyWebSocket {
         this.session = session;
         session.setIdleTimeout(Duration.ofMinutes(SvgCore.getConfig().IDLE_TIMEOUT.get()));
         SvgCore.getLogger().info("[Websocket] WebSocket connected: " + session.getRemoteAddress());
+
+        if (!isAllowedOrigin(session)) {
+            SvgCore.getLogger().warning("[WebSocket] Rejected connection from origin: " + getOrigin(session));
+            session.close(POLICY_VIOLATION_CLOSE_CODE, "Origin not allowed");
+            return;
+        }
+
+        originAccepted = true;
     }
 
     /**
@@ -88,9 +125,17 @@ public final class JettyWebSocket {
      */
     @OnWebSocketMessage
     public void onMessage(String message) {
+        if (!originAccepted) return;
 
         //ignore empty messages
         if (message == null || message.trim().isEmpty()) { //make sure the message is not empty
+            return;
+        }
+
+        if (message.length() > MAX_TEXT_MESSAGE_CHARS) {
+            if (session != null && session.isOpen()) {
+                session.close(MESSAGE_TOO_LARGE_CLOSE_CODE, "Message too large");
+            }
             return;
         }
 
@@ -117,6 +162,10 @@ public final class JettyWebSocket {
                     return;
                 }
 
+                case "ping": {
+                    return;
+                }
+
                 //handle unknown types
                 case null, default:
                     sendMessage("error", "unknown type: " + type, false);
@@ -138,7 +187,24 @@ public final class JettyWebSocket {
      */
     @OnWebSocketMessage
     public void onMessage(byte[] buffer, int offset, int length) {
+        if (!originAccepted) return;
+
+        int maxBytes = Math.max(AUDIO_FRAME_BYTES, SvgCore.getConfig().MAX_BINARY_MESSAGE_BYTES.get());
+        if (length <= 0 || length > maxBytes) {
+            SvgCore.getLogger().warning("[WebSocket] Rejected oversized audio frame from "
+                    + (uuid != null ? uuid : "unauthenticated client") + ": " + length);
+            if (session != null && session.isOpen()) {
+                session.close(INVALID_PAYLOAD_CLOSE_CODE, "Invalid audio frame size");
+            }
+            return;
+        }
+
         if (!authenticated || uuid == null) return; //make sure they signed in
+
+        if (length != AUDIO_FRAME_BYTES) {
+            SvgCore.getLogger().warning("[WebSocket] Dropped invalid audio frame size from " + uuid + ": " + length);
+            return;
+        }
 
         if (audioSender != null) { //make sure the sender is not null
             audioSender.sendOpus(Arrays.copyOfRange(buffer, offset, offset + length));
@@ -152,13 +218,15 @@ public final class JettyWebSocket {
      */
     @OnWebSocketClose
     public void onClose(int statusCode, String reason) {
+        cancelAttachRetry();
         if (uuid != null) { //make sure the uuid for the session is not null, needed to close senders/listeners
             String username = SvgCore.getPasswordManager().getUsername(uuid);
             String displayName = (username != null) ? username : uuid.toString();
             SvgCore.getLogger().info("[WebSocket] WebSocket for " + displayName + " closed: " + statusCode + " - " + reason);
 
-            SvgCore.getBridge().unregisterAudioSender(uuid);
-            SvgCore.getBridge().unregisterAudioListener(uuid);
+            if (authenticated || audioSender != null) {
+                detachVoiceBridge();
+            }
         } else {
             SvgCore.getLogger().warning("[WebSocket] Disconnected: unknown client for " + reason + ".");
         }
@@ -179,7 +247,7 @@ public final class JettyWebSocket {
         PlayerVcPswd playerVcPswd = SvgCore.getPasswordManager();
         String username = json.optString("username", "").trim();
         String password = json.optString("password", "");
-        String authKey = username.toLowerCase(Locale.ROOT);
+        String authKey = getAuthKey(username);
 
         if (username.isEmpty()) {
             closeOnError("Username required.", false);
@@ -206,53 +274,108 @@ public final class JettyWebSocket {
             return;
         }
 
-        Boolean bedrock = GeyserHook.isBedrock(storedUuid);
-        boolean bedrockRequired = SvgCore.getConfig().REQUIRE_BEDROCK.get();
-
-        if (bedrock == null) {
-            if (bedrockRequired) {
-                SvgCore.getLogger().warning(
-                        "Unable to enforce: client.requireBedrock. Please install floodgate or geyser"
-                );
-            }
-        } else if (!bedrock && bedrockRequired) {
-            AUTH_RATE_LIMITER.recordFailure(authKey);
-
-            closeOnError("Access Denied: You must be a Bedrock player to join!", false);
-            return;
-        }
-
         // Move uuid assignment until AFTER validation succeeds
         this.uuid = storedUuid;
 
-        if (!SvgCore.getWsManager().addClient(uuid, this.session)) {
+        if (!SvgCore.getWsManager().addClient(uuid, this.session, this)) {
             AUTH_RATE_LIMITER.recordFailure(authKey);
 
             closeOnError("Access Denied: Failed to Join.", false);
             return;
         }
 
-        this.player = SvgCore.getPlayerManager().getPlayer(uuid);
+        loginAccepted = true;
+        AUTH_RATE_LIMITER.reset(authKey);
 
-        if (player == null) {
-            closeOnError("Timeout: You didn’t join the server in time.", false);
+        if (!tryAttachVoiceBridge()) {
+            scheduleAttachRetry();
+        }
+
+        SvgCore.getLogger().info("[WebSocket] " + username + " authenticated with UUID: " + uuid);
+    }
+
+    /**
+     * Attempts to attach the authenticated websocket to the player's active voice chat connection.
+     * @return whether the voice bridge is active
+     */
+    public synchronized boolean tryAttachVoiceBridge() {
+        return tryAttachVoiceBridge(true);
+    }
+
+    /**
+     * Pauses audio forwarding while keeping the authenticated websocket alive.
+     * @param message message sent to the web client
+     */
+    public synchronized void pauseVoiceBridge(String message) {
+        if (uuid == null || !loginAccepted) {
             return;
         }
 
+        if (player != null) {
+            SvgCore.getGroupManager().rememberJoinedGroup(player);
+        }
+
+        if (authenticated || audioSender != null) {
+            detachVoiceBridge();
+        }
+
+        player = null;
+        sendMessage("waiting", message == null ? PLAYER_LEFT_WAITING_MESSAGE : message, false);
+        scheduleAttachRetry();
+    }
+
+    private synchronized boolean tryAttachVoiceBridge(boolean notifyWaiting) {
+        if (!loginAccepted || uuid == null || session == null || !session.isOpen()) {
+            return false;
+        }
+
+        if (authenticated && audioSender != null) {
+            return true;
+        }
+
+        this.player = SvgCore.getPlayerManager().getPlayer(uuid);
+
+        if (player == null) {
+            if (notifyWaiting) {
+                sendMessage("waiting", WAITING_FOR_PLAYER_MESSAGE, false);
+            }
+            return false;
+        }
+
+        if (!isBedrockAllowed()) {
+            return false;
+        }
+
         if (!player.hasPermission("svg.vc.join")) {
-            closeOnError("Access Denied. You may have been banned from vc.", true);
-            return;
+            closeOnError("Access Denied: Missing permission svg.vc.join.", true);
+            return false;
+        }
+
+        if (SvgCore.getBridge().getVcServerApi() == null) {
+            if (notifyWaiting) {
+                sendMessage("waiting", WAITING_FOR_VOICE_CONNECTION_MESSAGE, false);
+            }
+            return false;
         }
 
         VoicechatConnection connection =
                 SvgCore.getBridge().getVcServerApi().getConnectionOf(uuid);
 
-        if (connection == null || connection.isInstalled()) {
-            closeOnError("Access Denied: Can't Join server with mod installed or Connection is Null", false);
-            return;
+        if (connection == null) {
+            if (notifyWaiting) {
+                sendMessage("waiting", WAITING_FOR_VOICE_CONNECTION_MESSAGE, false);
+            }
+            return false;
         }
 
-        if (SvgCore.getConfig().DEFAULT_GROUP_ENABLED.get()) {
+        if (connection.isInstalled()) {
+            closeOnError("Access Denied: Can't Join server with mod installed or Connection is Null", false);
+            return false;
+        }
+
+        boolean restoredGroup = SvgCore.getGroupManager().restoreRememberedGroup(player);
+
+        if (!restoredGroup && SvgCore.getConfig().DEFAULT_GROUP_ENABLED.get()) {
             String gPswd = SvgCore.getConfig().DEFAULT_GROUP_PASSWORD.get();
 
             SvgCore.getGroupManager().createGroup(
@@ -263,12 +386,86 @@ public final class JettyWebSocket {
         SvgCore.getBridge().registerAudioListener(uuid, session);
         this.audioSender = SvgCore.getBridge().registerAudioSender(uuid);
 
+        if (audioSender == null) {
+            SvgCore.getBridge().unregisterAudioListener(uuid);
+            if (notifyWaiting) {
+                sendMessage("waiting", WAITING_FOR_VOICE_CONNECTION_MESSAGE, false);
+            }
+            return false;
+        }
+
         authenticated = true;
-        AUTH_RATE_LIMITER.reset(authKey);
+        cancelAttachRetry();
+        sendMessage("status", "Connected as " + player.getName() + ".", false);
+        SvgCore.getLogger().info("[WebSocket] " + player.getName() + " attached voice bridge with UUID: " + uuid);
+        return true;
+    }
 
-        sendMessage("status", "Connected as " + username + ".", false);
+    private boolean isBedrockAllowed() {
+        if (!SvgCore.getConfig().REQUIRE_BEDROCK.get()) {
+            return true;
+        }
 
-        SvgCore.getLogger().info("[WebSocket] " + username + " joined with UUID: " + uuid);
+        Boolean bedrock = GeyserHook.isBedrock(uuid);
+        if (bedrock == null) {
+            SvgCore.getLogger().warning(
+                    "Unable to enforce: client.requireBedrock. Please install floodgate or geyser"
+            );
+            return true;
+        }
+
+        if (!bedrock) {
+            closeOnError("Access Denied: You must be a Bedrock player to join!", false);
+            return false;
+        }
+
+        return true;
+    }
+
+    private void detachVoiceBridge() {
+        if (uuid == null) {
+            return;
+        }
+
+        SvgCore.getBridge().unregisterAudioSender(uuid);
+        SvgCore.getBridge().unregisterAudioListener(uuid);
+        audioSender = null;
+        authenticated = false;
+    }
+
+    private void scheduleAttachRetry() {
+        if (attachRetryTask != null && !attachRetryTask.isDone()) {
+            return;
+        }
+
+        attachRetryDeadline = System.currentTimeMillis()
+                + Duration.ofSeconds(Math.max(5, SvgCore.getConfig().VC_TIMEOUT.get())).toMillis();
+
+        attachRetryTask = ATTACH_RETRY_EXECUTOR.scheduleAtFixedRate(() -> {
+            try {
+                if (session == null || !session.isOpen() || !loginAccepted || authenticated) {
+                    cancelAttachRetry();
+                    return;
+                }
+
+                if (System.currentTimeMillis() > attachRetryDeadline) {
+                    closeOnError("Timeout: You didn’t join the server in time.", false);
+                    cancelAttachRetry();
+                    return;
+                }
+
+                tryAttachVoiceBridge(false);
+            } catch (Exception e) {
+                SvgCore.debug("WebSocket", "failed to attach waiting voice bridge", e);
+            }
+        }, 1L, 1L, TimeUnit.SECONDS);
+    }
+
+    private void cancelAttachRetry() {
+        if (attachRetryTask != null) {
+            attachRetryTask.cancel(false);
+            attachRetryTask = null;
+        }
     }
 
     private void chat(JSONObject json) {
@@ -278,21 +475,237 @@ public final class JettyWebSocket {
             return;
         }
 
+        if (!SvgCore.getConfig().WEB_CHAT_ENABLED.get()) {
+            sendMessage("error", "Web chat is disabled on this server.", false);
+            return;
+        }
+
         if (!chatMessage.isEmpty()) {
+            chatMessage = sanitizeChat(chatMessage);
+            if (chatMessage.isEmpty()) {
+                sendMessage("error", "Message contains no valid characters.", false);
+                return;
+            }
+
             String savedName = SvgCore.getPasswordManager().getUsername(uuid);
             String displayName = (player != null) ? player.getName() :
                     savedName != null ? savedName : uuid.toString();
+            displayName = sanitizeChat(displayName);
+            if (chatMessage.length() > MAX_CHAT_MESSAGE_CHARS) {
+                chatMessage = chatMessage.substring(0, MAX_CHAT_MESSAGE_CHARS);
+            }
 
             if (player != null) {
                 sendMessage("chat", "You: " + chatMessage, false);
-                player.chat("[Web Chat] " + displayName + ": " + SvgColor.BLUE + chatMessage);
+                broadcastWebChat(displayName, chatMessage);
             } else {
                 sendMessage("error", "You are Not in Game. Sent message", false);
-                for (SvgPlayer p : SvgCore.getPlayerManager().getAllPlayers()) {
-                    p.sendMessage("[Web Chat] " + displayName + ": " + SvgColor.BLUE + chatMessage);
-                }
+                broadcastWebChat(displayName, chatMessage);
             }
         }
+    }
+
+    private boolean isAllowedOrigin(Session session) {
+        List<String> allowedOrigins = SvgCore.getConfig().ALLOWED_ORIGINS.get();
+        String origin = normalizeOrigin(getOrigin(session));
+
+        if (allowedOrigins.stream().anyMatch("*"::equals)) {
+            return true;
+        }
+
+        if (allowedOrigins.isEmpty()) {
+            return isSameHostOrigin(origin, session);
+        }
+
+        if (origin == null || origin.isBlank()) {
+            return false;
+        }
+
+        return allowedOrigins.stream()
+                .map(this::normalizeOrigin)
+                .anyMatch(allowedOrigin -> allowedOrigin != null && origin.equalsIgnoreCase(allowedOrigin))
+                || isSameHostOrigin(origin, session);
+    }
+
+    private String getOrigin(Session session) {
+        try {
+            return session.getUpgradeRequest().getHeader("Origin");
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private String normalizeOrigin(String origin) {
+        if (origin == null || origin.isBlank()) {
+            return null;
+        }
+
+        try {
+            URI uri = URI.create(origin.trim());
+            if (uri.getScheme() == null || uri.getHost() == null) {
+                return origin.trim();
+            }
+
+            String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost().toLowerCase(Locale.ROOT);
+            int port = uri.getPort();
+            return scheme + "://" + formatHostPort(scheme, host, port);
+        } catch (IllegalArgumentException ignored) {
+            return origin.trim();
+        }
+    }
+
+    private boolean isSameHostOrigin(String origin, Session session) {
+        if (origin == null || session == null) {
+            return false;
+        }
+
+        String originHost = originHostPort(origin);
+        if (originHost == null) {
+            return false;
+        }
+
+        return hostHeaderMatches(originHost, getHeader(session, "X-Forwarded-Host"))
+                || hostHeaderMatches(originHost, getForwardedHeaderValue(session, "host"))
+                || hostHeaderMatches(originHost, getHeader(session, "Host"));
+    }
+
+    private String originHostPort(String origin) {
+        try {
+            URI uri = URI.create(origin);
+            if (uri.getScheme() == null || uri.getHost() == null) {
+                return null;
+            }
+            return formatHostPort(uri.getScheme().toLowerCase(Locale.ROOT),
+                    uri.getHost().toLowerCase(Locale.ROOT),
+                    uri.getPort());
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private String formatHostPort(String scheme, String host, int port) {
+        String formattedHost = host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
+        if (port < 0 || ("http".equals(scheme) && port == 80) || ("https".equals(scheme) && port == 443)) {
+            return formattedHost;
+        }
+        return formattedHost + ":" + port;
+    }
+
+    private boolean hostHeaderMatches(String originHost, String headerValue) {
+        if (originHost == null || headerValue == null || headerValue.isBlank()) {
+            return false;
+        }
+
+        for (String part : headerValue.split(",")) {
+            String normalized = normalizeHostHeader(part);
+            if (originHost.equalsIgnoreCase(normalized)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String normalizeHostHeader(String headerValue) {
+        String value = headerValue.trim();
+        if (value.isBlank()) {
+            return null;
+        }
+
+        try {
+            if (value.contains("://")) {
+                URI uri = URI.create(value);
+                if (uri.getHost() == null) {
+                    return null;
+                }
+                return formatHostPort(uri.getScheme() == null ? "http" : uri.getScheme().toLowerCase(Locale.ROOT),
+                        uri.getHost().toLowerCase(Locale.ROOT),
+                        uri.getPort());
+            }
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+
+        int slash = value.indexOf('/');
+        if (slash >= 0) {
+            value = value.substring(0, slash);
+        }
+        value = value.toLowerCase(Locale.ROOT);
+        if (value.endsWith(":80")) {
+            return value.substring(0, value.length() - 3);
+        }
+        if (value.endsWith(":443")) {
+            return value.substring(0, value.length() - 4);
+        }
+        return value;
+    }
+
+    private String getHeader(Session session, String name) {
+        try {
+            return session.getUpgradeRequest().getHeader(name);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private String getForwardedHeaderValue(Session session, String key) {
+        String forwarded = getHeader(session, "Forwarded");
+        if (forwarded == null) {
+            return null;
+        }
+
+        for (String section : forwarded.split(";")) {
+            String[] pair = section.trim().split("=", 2);
+            if (pair.length == 2 && key.equalsIgnoreCase(pair[0].trim())) {
+                return pair[1].trim().replace("\"", "");
+            }
+        }
+        return null;
+    }
+
+    private String getAuthKey(String username) {
+        String remote = "unknown";
+        if (session != null && session.getRemoteAddress() instanceof InetSocketAddress address) {
+            if (address.getAddress() != null) {
+                remote = address.getAddress().getHostAddress();
+            } else {
+                remote = address.getHostString();
+            }
+        }
+        return username.toLowerCase(Locale.ROOT) + "@" + remote;
+    }
+
+    private String sanitizeChat(String message) {
+        StringBuilder cleaned = new StringBuilder(message.length());
+        for (int i = 0; i < message.length(); i++) {
+            char c = message.charAt(i);
+            if (c == '§' || Character.isISOControl(c)) {
+                continue;
+            }
+            if (c == '&' && i + 1 < message.length() && isFormattingCode(message.charAt(i + 1))) {
+                i++;
+                continue;
+            }
+            cleaned.append(c);
+        }
+        return cleaned.toString().trim();
+    }
+
+    private boolean isFormattingCode(char c) {
+        char lower = Character.toLowerCase(c);
+        return (lower >= '0' && lower <= '9') ||
+                (lower >= 'a' && lower <= 'f') ||
+                (lower >= 'k' && lower <= 'o') ||
+                lower == 'r' ||
+                lower == 'x';
+    }
+
+    private void broadcastWebChat(String displayName, String chatMessage) {
+        String message = "[Web Chat] " + displayName + ": " + chatMessage;
+        for (SvgPlayer p : SvgCore.getPlayerManager().getAllPlayers()) {
+            p.sendMessage(message);
+        }
+        SvgCore.getLogger().info(message);
     }
 
     private void sendMessage(String type, String message, boolean log) {
@@ -305,7 +718,9 @@ public final class JettyWebSocket {
         json.put("message", message);
         json.put("fatal", fatal);
         try {
-            session.getRemote().sendString(json.toString());
+            if (session != null && session.isOpen()) {
+                session.getRemote().sendString(json.toString());
+            }
         } catch (IOException e) {
             SvgCore.getLogger().severe(e.toString());
         }
@@ -331,35 +746,22 @@ public final class JettyWebSocket {
      * @param username username to clear
      */
     public static void clearAuthFailures(String username) {
-        AUTH_RATE_LIMITER.reset(username);
+        AUTH_RATE_LIMITER.resetUser(username);
     }
 
     private static final class AuthRateLimiter {
 
-        private final int maxFailures;
-        private final long windowMillis;
-        private final long lockMillis;
-
         private final ConcurrentHashMap<String, Entry> entries =
                 new ConcurrentHashMap<>();
 
-        private AuthRateLimiter(
-                int maxFailures,
-                Duration window,
-                Duration lockDuration
-        ) {
-            this.maxFailures = maxFailures;
-            this.windowMillis = window.toMillis();
-            this.lockMillis = lockDuration.toMillis();
-        }
-
-        private boolean allow(String username) {
+        private boolean allow(String authKey) {
             long now = System.currentTimeMillis();
+            long windowMillis = Duration.ofMinutes(1L).toMillis();
 
             cleanupStaleEntries(now);
 
             Entry entry = entries.computeIfAbsent(
-                    username,
+                    authKey,
                     unused -> new Entry()
             );
 
@@ -383,13 +785,16 @@ public final class JettyWebSocket {
             }
         }
 
-        private void recordFailure(String username) {
+        private void recordFailure(String authKey) {
             long now = System.currentTimeMillis();
+            int maxFailures = Math.max(1, SvgCore.getConfig().MAX_AUTH_FAILURES_PER_MINUTE.get());
+            long windowMillis = Duration.ofMinutes(1L).toMillis();
+            long lockMillis = Duration.ofMinutes(Math.max(1, SvgCore.getConfig().AUTH_LOCKOUT_MINUTES.get())).toMillis();
 
             cleanupStaleEntries(now);
 
             Entry entry = entries.computeIfAbsent(
-                    username,
+                    authKey,
                     unused -> new Entry()
             );
 
@@ -415,15 +820,26 @@ public final class JettyWebSocket {
 
                     SvgCore.getLogger().warning(
                             "[WebSocket] Account temporarily locked due to repeated failed logins: "
-                                    + username
+                                    + authKey
                     );
                 }
             }
         }
 
-        private void reset(String username) { entries.remove(username.toLowerCase(Locale.ROOT)); }
+        private void reset(String authKey) { entries.remove(authKey); }
+
+        private void resetUser(String username) {
+            if (username == null || username.isBlank()) {
+                return;
+            }
+            String normalized = username.toLowerCase(Locale.ROOT);
+            String prefix = normalized + "@";
+            entries.keySet().removeIf(key -> key.equals(normalized) || key.startsWith(prefix));
+        }
 
         private void cleanupStaleEntries(long now) {
+            long windowMillis = Duration.ofMinutes(1L).toMillis();
+            long lockMillis = Duration.ofMinutes(Math.max(1, SvgCore.getConfig().AUTH_LOCKOUT_MINUTES.get())).toMillis();
             long maxAge = windowMillis + lockMillis;
 
             entries.entrySet().removeIf(entry ->

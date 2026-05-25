@@ -9,7 +9,6 @@ import de.maxhenkel.voicechat.api.events.EventRegistration;
 import de.maxhenkel.voicechat.api.events.RemoveGroupEvent;
 import de.maxhenkel.voicechat.api.events.VoicechatServerStartedEvent;
 import io.github.theodoremeyer.simplevoicegeyser.core.SvgCore;
-import io.github.theodoremeyer.simplevoicegeyser.core.api.chat.SvgColor;
 import io.github.theodoremeyer.simplevoicegeyser.core.api.sender.SvgPlayer;
 import io.github.theodoremeyer.simplevoicegeyser.core.audio.SvgAudioListener;
 import io.github.theodoremeyer.simplevoicegeyser.core.audio.SvgAudioSender;
@@ -142,12 +141,10 @@ public class VoiceChatBridge implements VoicechatPlugin {
             SvgAudioSender sender = new SvgAudioSender(serverApi, uuid); //create the sender
             audioSenders.put(uuid, sender);
             SvgCore.debug("VCBridge", "SvgAudioSender created and registered for: " + uuid);
-            SvgPlayer.sendMessage(SvgCore.getPrefix() + SvgColor.AQUA + "AudioSender Registered!");
 
             return sender;
         } catch (RuntimeException e) {
             SvgCore.debug("VCBridge", "Unable to register AudioSender for: " + uuid, e);
-            SvgPlayer.sendMessage(SvgCore.getPrefix() + SvgColor.RED + "Failed to register AudioSender");
         }
         return null;
     }
@@ -164,7 +161,6 @@ public class VoiceChatBridge implements VoicechatPlugin {
         if (sender != null) {
             sender.unregister(); //unregister the sender
             SvgCore.debug("VCBridge", "SvgAudioSender unregistered for: " + uuid);
-            if (SvgPlayer != null) { SvgPlayer.sendMessage(SvgCore.getPrefix() + "audioSender unregistered."); }
         } else {
             if (SvgPlayer != null) {
                 SvgCore.getLogger().warning("[VCBridge] No SvgAudioSender found to unregister for: " + uuid);

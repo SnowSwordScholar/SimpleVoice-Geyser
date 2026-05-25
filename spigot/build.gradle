@@ -37,6 +37,7 @@ tasks.shadowJar {
 
     archiveClassifier.set("") // no -all suffix
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    mergeServiceFiles()
 
     rootProject.applySvgRelocations(delegate)
 

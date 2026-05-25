@@ -8,7 +8,9 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 
 public class ConfigFile extends SvgFile {
@@ -74,6 +76,13 @@ public class ConfigFile extends SvgFile {
             case Number n -> element = new JsonPrimitive(n);
             case Boolean b -> element = new JsonPrimitive(b);
             case Character c -> element = new JsonPrimitive(c);
+            case List<?> list -> {
+                JsonArray array = new JsonArray();
+                for (Object entry : list) {
+                    array.add(String.valueOf(entry));
+                }
+                element = array;
+            }
             case null -> element = JsonNull.INSTANCE;
             default -> {
                 logger.warning("Unsupported type: " + value.getClass());
@@ -112,6 +121,22 @@ public class ConfigFile extends SvgFile {
     public double getDouble(String path, double def) {
         JsonElement el = getValue(path);
         return el != null && el.isJsonPrimitive() ? el.getAsDouble() : def;
+    }
+
+    @Override
+    public List<String> getStringList(String path, List<String> def) {
+        JsonElement el = getValue(path);
+        if (el == null || !el.isJsonArray()) {
+            return def;
+        }
+
+        List<String> values = new ArrayList<>();
+        for (JsonElement entry : el.getAsJsonArray()) {
+            if (entry != null && entry.isJsonPrimitive()) {
+                values.add(entry.getAsString());
+            }
+        }
+        return values;
     }
 
     @Override

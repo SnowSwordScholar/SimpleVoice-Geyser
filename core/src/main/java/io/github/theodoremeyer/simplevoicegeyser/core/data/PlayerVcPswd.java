@@ -2,6 +2,7 @@ package io.github.theodoremeyer.simplevoicegeyser.core.data;
 
 import io.github.theodoremeyer.simplevoicegeyser.core.SvgCore;
 import io.github.theodoremeyer.simplevoicegeyser.core.api.sender.SvgPlayer;
+import io.github.theodoremeyer.simplevoicegeyser.core.i18n.Messages;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.mindrot.jbcrypt.BCrypt;
 
@@ -69,8 +70,7 @@ public final class PlayerVcPswd {
     public void setPassword(SvgPlayer player, String password) {
 
         if (!isPasswordLengthValid(password)) {
-            player.sendMessage(SvgCore.getPrefix() +
-                    "Password must be between 8 and 32 characters.");
+            player.sendMessage(SvgCore.getPrefix() + Messages.msg("password.lengthInvalid"));
             return;
         }
 
@@ -80,7 +80,7 @@ public final class PlayerVcPswd {
 
         store.set(uuid, username, hash);
 
-        player.sendMessage(SvgCore.getPrefix() + "Password set successfully.");
+        player.sendMessage(SvgCore.getPrefix() + Messages.msg("password.setSuccess"));
     }
 
     /**

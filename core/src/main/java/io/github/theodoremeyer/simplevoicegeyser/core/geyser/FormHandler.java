@@ -13,6 +13,8 @@ import org.geysermc.cumulus.form.SimpleForm;
 
 import java.util.List;
 
+import static io.github.theodoremeyer.simplevoicegeyser.core.i18n.Messages.msg;
+
 /**
  * Handle Cumulus forms
  */
@@ -39,11 +41,11 @@ public final class FormHandler {
     public boolean openCommand(SvgPlayer player) {
         boolean isAdmin = player.hasPermission("svg.admin");
         Form form = SimpleForm.builder()
-                .title("Simple Voice Chat (SVG)")
-                .button("Groups")
-                .button("Set Password")
-                .button("Options")
-                .optionalButton("Admin Menu", isAdmin)
+                .title(msg("form.main.title"))
+                .button(msg("form.main.groups"))
+                .button(msg("form.main.setPassword"))
+                .button(msg("form.main.options"))
+                .optionalButton(msg("form.main.adminMenu"), isAdmin)
                 .validResultHandler(response -> {
                     switch (response.clickedButtonId()) {
                         case 0 -> groups(player);
@@ -62,22 +64,28 @@ public final class FormHandler {
      * @param player the player to open for.
      */
     private void groups(SvgPlayer player) {
-        String title = "Groups";
+        if (!player.hasPermission("svg.vc.group")) {
+            player.sendMessage(SvgCore.getPrefix() + msg("form.groups.noPermission"));
+            return;
+        }
+
+        String title = msg("form.groups.title");
         Form form;
         if (groupManager.isInGroup(player)) {
             form = SimpleForm.builder()
                     .title(title)
-                    .content("Group Name: " + groupManager.getJoinedGroupName(player).orElse("Player Not in Group"))
-                    .button("Invite")
-                    .button("Leave")
+                    .content(msg("form.groups.groupName", "name",
+                            groupManager.getJoinedGroupName(player).orElse(msg("form.groups.notInGroup"))))
+                    .button(msg("form.groups.invite"))
+                    .button(msg("form.groups.leave"))
                     .validResultHandler(response -> {
                         switch (response.clickedButtonId()) {
                             case 0 -> {
                                 // TODO needs to be in a new function
                                 // Temporary
                                 Form tempform = SimpleForm.builder()
-                                        .title("Invite")
-                                        .content("Work in progress")
+                                        .title(msg("form.groups.invite"))
+                                        .content(msg("form.common.workInProgress"))
                                         .build();
                                 GeyserHook.sendForm(player.getUniqueId(), tempform);
                             }
@@ -88,8 +96,8 @@ public final class FormHandler {
         } else {
             form = SimpleForm.builder()
                     .title(title)
-                    .button("Join")
-                    .button("Create")
+                    .button(msg("form.groups.join"))
+                    .button(msg("form.groups.create"))
                     .validResultHandler(response -> {
                         switch (response.clickedButtonId()) {
                             case 0 -> joinGroup(player);
@@ -110,8 +118,8 @@ public final class FormHandler {
         // Do stuff like mute and turn up and down volume
         // Player information
         Form form = SimpleForm.builder()
-                .title("Options")
-                .content("Work in progress")
+                .title(msg("form.main.options"))
+                .content(msg("form.common.workInProgress"))
                 .build();
         GeyserHook.sendForm(player.getUniqueId(), form);
     }
@@ -122,24 +130,40 @@ public final class FormHandler {
      */
     private void createGroup(SvgPlayer player) {
 
-        List<String> groupTypes = List.of("Normal", "Open", "Isolated");
+        if (!player.hasPermission("svg.vc.group.create")) {
+            player.sendMessage(SvgCore.getPrefix() + msg("form.create.noPermission"));
+            return;
+        }
+
+        List<String> groupTypes = List.of(
+                msg("form.type.open"),
+                msg("form.type.normal"),
+                msg("form.type.isolated")
+        );
+        List<String> permissionTypeNames = List.of("Open", "Normal", "Isolated");
 
         Form form = CustomForm.builder()
-                .title("Create a Group")
-                .input("Group Name", "name")
-                .input("password", "password (Optional)")
-                .dropdown("Group Type", groupTypes, 0)
-                .toggle("Persistent")
+                .title(msg("form.create.title"))
+                .input(msg("form.create.groupName"), msg("form.create.groupNamePlaceholder"))
+                .input(msg("form.create.password"), msg("form.create.passwordOptional"))
+                .dropdown(msg("form.create.groupType"), groupTypes, 0)
+                .toggle(msg("form.create.persistent"))
                 .validResultHandler((s, e) -> {
                     String gName = e.next();
                     String pswd = e.next();
                     int typeIndex = e.next();
                     Group.Type[] groupArray = {
-                            Group.Type.NORMAL,
                             Group.Type.OPEN,
+                            Group.Type.NORMAL,
                             Group.Type.ISOLATED
                     };
                     boolean persistent = e.next();
+                    String typeName = permissionTypeNames.get(typeIndex);
+
+                    if (!groupManager.canCreate(player, typeName, persistent)) {
+                        player.sendMessage(SvgCore.getPrefix() + msg("form.create.typeNoPermission"));
+                        return;
+                    }
 
                     groupManager.createGroup(player, gName, pswd, groupArray[typeIndex], persistent, false);
                 })
@@ -154,15 +178,15 @@ public final class FormHandler {
      */
     private void joinGroup(SvgPlayer player) {
 
-        DropdownComponent.@NonNull Builder dropdown = DropdownComponent.builder("Group Name");
+        DropdownComponent.@NonNull Builder dropdown = DropdownComponent.builder(msg("form.join.groupName"));
         for (String string : SvgCore.getGroupManager().getGroupNames()) {
             dropdown.option(string);
         }
 
         Form form = CustomForm.builder()
-                .title("Join Group")
+                .title(msg("form.join.title"))
                 .dropdown(dropdown)
-                .input("password", "password")
+                .input(msg("form.create.password"), msg("form.join.password"))
                 .validResultHandler(response -> {
                     int dropdownIndex = response.next();
                     String gName = groupManager.getGroupNames().get(dropdownIndex);
@@ -180,8 +204,8 @@ public final class FormHandler {
      */
     public void setPassword(SvgPlayer p) {
         Form form = CustomForm.builder()
-                .title("Set SVG Password")
-                .input("Password (between 8-32 characters)", "password")
+                .title(msg("form.password.title"))
+                .input(msg("form.password.input"), msg("form.password.placeholder"))
                 .validResultHandler((e) -> {
                     String password = e.next();
 
@@ -196,13 +220,13 @@ public final class FormHandler {
      * @param p the player that uses admin
      */
     public void adminMenu(SvgPlayer p) {
-        DropdownComponent.@NonNull Builder dropdown = DropdownComponent.builder("Commands");
-        dropdown.option("Reload Config");
-        dropdown.option("Check for Updates");
+        DropdownComponent.@NonNull Builder dropdown = DropdownComponent.builder(msg("form.admin.commands"));
+        dropdown.option(msg("form.admin.reloadConfig"));
+        dropdown.option(msg("form.admin.checkUpdates"));
 
         Form form = CustomForm.builder()
-                .title("Admin Menu")
-                .label("Select a command to execute.")
+                .title(msg("form.admin.title"))
+                .label(msg("form.admin.selectCommand"))
                 .dropdown(dropdown)
                 .validResultHandler((e) -> {
                     switch ((int) e.next()) {

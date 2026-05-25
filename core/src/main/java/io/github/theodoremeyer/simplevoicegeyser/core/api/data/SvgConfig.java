@@ -57,13 +57,25 @@ public final class SvgConfig {
      * Config path: client.requireBedrock
      */
     public final ConfigKey<Boolean> REQUIRE_BEDROCK =
-            new ConfigKey <>(this, "client.requireBedrock", false);
+            new ConfigKey <>(this, "client.requireBedrock", true);
 
     /**
      * Config path: client.useEmoteForSVG
      */
     public final ConfigKey<Boolean> USE_EMOTE =
-            new ConfigKey <>(this, "client.useEmoteForSVG", true);
+            new ConfigKey <>(this, "client.useEmoteForSVG", false);
+
+    /**
+     * Config path: client.webChatEnabled
+     */
+    public final ConfigKey<Boolean> WEB_CHAT_ENABLED =
+            new ConfigKey <>(this, "client.webChatEnabled", false);
+
+    /**
+     * Config path: client.language
+     */
+    public final ConfigKey<String> LANGUAGE =
+            new ConfigKey <>(this, "client.language", "auto");
 
     /**
      * Config path: server.group.default.enabled
@@ -87,7 +99,31 @@ public final class SvgConfig {
      * Config path: server.bind-address
      */
     public final ConfigKey<String> BIND_ADDRESS =
-            new ConfigKey <>(this, "server.bind-address", "0.0.0.0");
+            new ConfigKey <>(this, "server.bind-address", "127.0.0.1");
+
+    /**
+     * Config path: server.security.allowedOrigins
+     */
+    public final ConfigKey<List<String>> ALLOWED_ORIGINS =
+            new ConfigKey <>(this, "server.security.allowedOrigins", List.of());
+
+    /**
+     * Config path: server.security.maxBinaryMessageBytes
+     */
+    public final ConfigKey<Integer> MAX_BINARY_MESSAGE_BYTES =
+            new ConfigKey <>(this, "server.security.maxBinaryMessageBytes", 1920);
+
+    /**
+     * Config path: server.security.maxAuthFailuresPerMinute
+     */
+    public final ConfigKey<Integer> MAX_AUTH_FAILURES_PER_MINUTE =
+            new ConfigKey <>(this, "server.security.maxAuthFailuresPerMinute", 5);
+
+    /**
+     * Config path: server.security.authLockoutMinutes
+     */
+    public final ConfigKey<Integer> AUTH_LOCKOUT_MINUTES =
+            new ConfigKey <>(this, "server.security.authLockoutMinutes", 5);
 
     /**
      * Config path: debug
@@ -117,10 +153,16 @@ public final class SvgConfig {
             IDLE_TIMEOUT,
             REQUIRE_BEDROCK,
             USE_EMOTE,
+            WEB_CHAT_ENABLED,
+            LANGUAGE,
             DEFAULT_GROUP_ENABLED,
             DEFAULT_GROUP_PASSWORD,
             PORT,
             BIND_ADDRESS,
+            ALLOWED_ORIGINS,
+            MAX_BINARY_MESSAGE_BYTES,
+            MAX_AUTH_FAILURES_PER_MINUTE,
+            AUTH_LOCKOUT_MINUTES,
             UPDATE_CHECKER_ENABLED,
             DEBUG,
             CONFIG_VERSION

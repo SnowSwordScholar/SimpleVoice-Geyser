@@ -1,4 +1,5 @@
 import { getConnectedGamepad, getGamepadButtonName } from "./gamepad.js";
+import { onLanguageChange, t } from "./i18n.js";
 
 const TRANSMIT_MODE_KEY = "svgTransmitMode";
 const PTT_BINDING_KEY = "svgPttBinding";
@@ -36,7 +37,9 @@ export function createPttController({ elements, log }) {
         allowBackgroundPttCheckbox.addEventListener("change", () => {
             allowBackgroundPtt = allowBackgroundPttCheckbox.checked;
             localStorage.setItem(ALLOW_BACKGROUND_PTT_KEY, allowBackgroundPtt ? "true" : "false");
-            logFn(`Background PTT ${allowBackgroundPtt ? "enabled" : "disabled"}.`);
+            logFn(t("ptt.backgroundState", {
+                state: t(allowBackgroundPtt ? "common.enabled" : "common.disabled")
+            }));
         });
     }
 
@@ -117,44 +120,44 @@ export function createPttController({ elements, log }) {
         const active = isPttActive();
         pushToTalkBtn.classList.toggle("active", active);
         pushToTalkFullscreenBtn.classList.toggle("active", active);
-        pushToTalkBtn.textContent = active ? "Talking..." : "Hold to Talk";
-        pushToTalkFullscreenBtn.textContent = active ? "Talking..." : "Hold to Talk";
+        pushToTalkBtn.textContent = active ? t("ptt.talking") : t("controls.holdToTalk");
+        pushToTalkFullscreenBtn.textContent = active ? t("ptt.talking") : t("controls.holdToTalk");
     }
 
     function setBindingCaptureState(active) {
         bindingCaptureActive = active;
-        bindPttBtn.textContent = active ? "Press a key, mouse button, or controller button..." : "Bind Push-to-Talk";
+        bindPttBtn.textContent = active ? t("ptt.capturePrompt") : t("controls.bindPtt");
         bindPttBtn.disabled = active;
         clearPttBtn.disabled = active;
 
         if (active) {
-            pttBindingLabel.textContent = "Waiting for input... press Escape to cancel.";
+            pttBindingLabel.textContent = t("ptt.waitingInput");
         } else {
             updatePttBindingLabel();
         }
     }
 
     function formatMouseButton(button) {
-        if (button === 0) return "Mouse Left Button";
-        if (button === 1) return "Mouse Middle Button";
-        if (button === 2) return "Mouse Right Button";
-        if (button === 3) return "Mouse Back Button";
-        if (button === 4) return "Mouse Forward Button";
-        return `Mouse Button ${button}`;
+        if (button === 0) return t("mouse.left");
+        if (button === 1) return t("mouse.middle");
+        if (button === 2) return t("mouse.right");
+        if (button === 3) return t("mouse.back");
+        if (button === 4) return t("mouse.forward");
+        return t("mouse.button", { button });
     }
 
     function formatKeyboardCode(code) {
         const aliases = {
-            Space: "Space",
-            Escape: "Escape",
-            ShiftLeft: "Left Shift",
-            ShiftRight: "Right Shift",
-            ControlLeft: "Left Ctrl",
-            ControlRight: "Right Ctrl",
-            AltLeft: "Left Alt",
-            AltRight: "Right Alt",
-            MetaLeft: "Left Meta",
-            MetaRight: "Right Meta"
+            Space: t("keyboard.Space"),
+            Escape: t("keyboard.Escape"),
+            ShiftLeft: t("keyboard.ShiftLeft"),
+            ShiftRight: t("keyboard.ShiftRight"),
+            ControlLeft: t("keyboard.ControlLeft"),
+            ControlRight: t("keyboard.ControlRight"),
+            AltLeft: t("keyboard.AltLeft"),
+            AltRight: t("keyboard.AltRight"),
+            MetaLeft: t("keyboard.MetaLeft"),
+            MetaRight: t("keyboard.MetaRight")
         };
 
         if (aliases[code]) return aliases[code];
@@ -166,24 +169,24 @@ export function createPttController({ elements, log }) {
 
     function formatPttBinding(binding) {
         if (!binding) {
-            return "No binding set. Use the hold button or add a binding.";
+            return t("ptt.noBinding");
         }
 
         if (binding.type === "keyboard") {
-            return `Bound to ${formatKeyboardCode(binding.code)}`;
+            return t("ptt.boundTo", { binding: formatKeyboardCode(binding.code) });
         }
 
         if (binding.type === "mouse") {
-            return `Bound to ${formatMouseButton(binding.button)}`;
+            return t("ptt.boundTo", { binding: formatMouseButton(binding.button) });
         }
 
         if (binding.type === "gamepad") {
             const connectedGamepad = getConnectedGamepad();
             const buttonName = getGamepadButtonName(binding.buttonIndex, connectedGamepad ? connectedGamepad.id : "");
-            return `Bound to Controller ${buttonName}`;
+            return t("ptt.boundToController", { button: buttonName });
         }
 
-        return "No binding set. Use the hold button or add a binding.";
+        return t("ptt.noBinding");
     }
 
     function updatePttBindingLabel() {
@@ -260,7 +263,7 @@ export function createPttController({ elements, log }) {
     function capturePttBinding(binding) {
         savePttBinding(binding);
         setBindingCaptureState(false);
-        logFn(`Push-to-talk binding saved: ${formatPttBinding(binding)}`);
+        logFn(t("ptt.bindingSaved", { binding: formatPttBinding(binding) }));
     }
 
     function registerHoldButton(button, sourcePrefix) {
@@ -333,7 +336,7 @@ export function createPttController({ elements, log }) {
 
         clearPttBtn.addEventListener("click", () => {
             savePttBinding(null);
-            logFn("Push-to-talk binding cleared.");
+            logFn(t("ptt.bindingCleared"));
         });
 
         fullscreenPttBtn.addEventListener("click", () => {
@@ -440,13 +443,17 @@ export function createPttController({ elements, log }) {
         });
 
         window.addEventListener("gamepadconnected", (event) => {
-            logFn(`Controller connected: ${event.gamepad.id}`);
+            logFn(t("ptt.controllerConnected", { id: event.gamepad.id }));
             updatePttBindingLabel();
         });
 
         window.addEventListener("gamepaddisconnected", (event) => {
-            logFn(`Controller disconnected: ${event.gamepad.id}`);
+            logFn(t("ptt.controllerDisconnected", { id: event.gamepad.id }));
             updatePttBindingLabel();
+        });
+
+        onLanguageChange(() => {
+            refreshLabels();
         });
 
         updatePttBindingLabel();
@@ -459,6 +466,7 @@ export function createPttController({ elements, log }) {
         init,
         isPttMode,
         isPttActive,
+        refreshLabels,
         setMuted(value) {
             muted = value;
             if (muted) {
@@ -471,4 +479,13 @@ export function createPttController({ elements, log }) {
             exitFullscreenPtt();
         }
     };
+
+    function refreshLabels() {
+        if (bindingCaptureActive) {
+            setBindingCaptureState(true);
+        } else {
+            updatePttBindingLabel();
+        }
+        updatePttButtons();
+    }
 }

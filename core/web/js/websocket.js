@@ -1,8 +1,10 @@
 import {onMicData, playAudio, resetAudioState} from "./audio/audio.js";
+import {t, translateMessageType, translateServerMessage} from "./i18n.js";
 import {log} from "./utils/logger.js";
 
 let ws = null;
 let reconnectTimeout = null;
+let heartbeatInterval = null;
 let lastCredentials = null;
 let manualClose = false;
 
@@ -24,14 +26,15 @@ export function connect(username, password, onStatusChange) {
 }
 
 function createSocket(onStatusChange) {
-    const protocol = location.protocol === "https:" ? "wss://" : "ws://";
-    ws = new WebSocket(protocol + location.host + "/ws");
+    const wsUrl = new URL("ws", new URL(".", location.href));
+    wsUrl.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(wsUrl.href);
     ws.binaryType = "arraybuffer";
 
     ws.onopen = () => {
         ws.send(JSON.stringify({ type: "join", ...lastCredentials }));
-        log("Connected.");
-        onStatusChange(true, lastCredentials.username);
+        startHeartbeat();
+        log(t("ws.connected"));
     };
 
     ws.onmessage = (event) => {
@@ -43,10 +46,21 @@ function createSocket(onStatusChange) {
                     stopReconnection();
                 }
 
-                log((data.type || "info") + ": " + (data.message || JSON.stringify(data)));
+                const message = typeof data.message === "string"
+                    ? translateServerMessage(data.message)
+                    : JSON.stringify(data);
+                log(`${translateMessageType(data.type || "info")}: ${message}`);
+
+                if (lastCredentials && data.type === "status" && isAuthenticatedStatus(data.message)) {
+                    onStatusChange(true, lastCredentials.username);
+                }
+
+                if (data.type === "waiting") {
+                    onStatusChange(false, null, "waiting", message);
+                }
 
             } catch {
-                log("Server: " + event.data);
+                log(t("ws.server", {message: event.data}));
             }
         } else {
             //    STRICT PCM decode
@@ -62,7 +76,8 @@ function createSocket(onStatusChange) {
     };
 
     ws.onclose = (event) => {
-        log("Disconnected.");
+        stopHeartbeat();
+        log(t("ws.disconnected"));
         resetAudioState();
         onStatusChange(false);
 
@@ -72,19 +87,14 @@ function createSocket(onStatusChange) {
 
         if (!manualClose && lastCredentials && reOpen) {
             reconnectTimeout = setTimeout(() => {
-                log("Reconnecting...");
+                log(t("ws.reconnecting"));
                 createSocket(onStatusChange);
             }, 3000);
         }
     };
 
     ws.onerror = () => {
-        log("WebSocket error occurred.");
-
-        // If the socket never opened, treat as fatal
-        if (ws.readyState !== WebSocket.OPEN) {
-            stopReconnection();
-        }
+        log(t("ws.error"));
     };
 }
 
@@ -96,6 +106,7 @@ export function disconnect() {
         clearTimeout(reconnectTimeout);
         reconnectTimeout = null;
     }
+    stopHeartbeat();
 
     if (ws) {
         ws.close();
@@ -117,4 +128,24 @@ function stopReconnection() {
     reOpen = false;
     clearTimeout(reconnectTimeout);
     reconnectTimeout = null; // prevent any pending reconnects
+}
+
+function isAuthenticatedStatus(message) {
+    return typeof message === "string" && message.startsWith("Connected as ");
+}
+
+function startHeartbeat() {
+    stopHeartbeat();
+    heartbeatInterval = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ping" }));
+        }
+    }, 25000);
+}
+
+function stopHeartbeat() {
+    if (heartbeatInterval) {
+        clearInterval(heartbeatInterval);
+        heartbeatInterval = null;
+    }
 }

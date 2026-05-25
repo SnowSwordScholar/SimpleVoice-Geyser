@@ -1,4 +1,5 @@
 import {log} from "../utils/logger.js";
+import {t} from "../i18n.js";
 
 let audioContext;
 let audioWorkletNode;
@@ -33,8 +34,8 @@ export async function initAudio() {
         console.warn("WRONG SAMPLE RATE:", audioContext.sampleRate);
     }
 
-    await audioContext.audioWorklet.addModule("/js/audio/speaker.js");
-    await audioContext.audioWorklet.addModule("/js/audio/microphone.js");
+    await audioContext.audioWorklet.addModule(new URL("./speaker.js", import.meta.url).href);
+    await audioContext.audioWorklet.addModule(new URL("./microphone.js", import.meta.url).href);
 
     audioWorkletNode = new AudioWorkletNode(audioContext, "pcm-player");
     audioWorkletNode.connect(audioContext.destination);
@@ -61,14 +62,19 @@ export function setPttActiveProvider(fn) {
 export async function startMic(deviceId) {
     await audioContext.resume();
 
+    const audioConstraints = {
+        noiseSuppression: true,
+        echoCancellation: true,
+        autoGainControl: true,
+        channelCount: 1
+    };
+
+    if (deviceId) {
+        audioConstraints.deviceId = { exact: deviceId };
+    }
+
     microphoneStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-            deviceId: deviceId,
-            noiseSuppression: true,
-            echoCancellation: true,
-            autoGainControl: true,
-            channelCount: 1
-        }
+        audio: audioConstraints
     });
 
     micSource = audioContext.createMediaStreamSource(microphoneStream);
@@ -198,14 +204,15 @@ export function resetAudioState() {
 
 // audio.js
 export async function getAudioDevices() {
-    let permissionStream = null;
+    if (!navigator.mediaDevices?.enumerateDevices) {
+        console.warn(t("audio.enumerateUnsupported"));
+        return {
+            microphones: [],
+            speakers: []
+        };
+    }
 
     try {
-        // Required so device labels are available
-        permissionStream = await navigator.mediaDevices.getUserMedia({
-            audio: true
-        });
-
         const devices = await navigator.mediaDevices.enumerateDevices();
 
         return {
@@ -218,41 +225,43 @@ export async function getAudioDevices() {
         };
 
     } catch (error) {
-        console.warn("Microphone permission denied:", error);
+        console.warn(t("audio.enumerateFailed"), error);
 
         return {
             microphones: [],
             speakers: []
         };
-
-    } finally {
-        permissionStream?.getTracks().forEach(track => track.stop());
     }
 }
 
 export async function setOutputDevice(deviceId) {
+    if (!deviceId) {
+        log(t("audio.outputDefault"));
+        return true;
+    }
+
     if (audioContext.setSinkId) {
         try {
             await audioContext.setSinkId(deviceId);
-            log(`AudioContext output set to device ${deviceId}`);
+            log(t("audio.outputSetAudioContext", {deviceId}));
             return true;
         } catch {
-            log("Failed to set audio context sink ID, falling back to audio element");
+            log(t("audio.outputContextFallback"));
         }
     } else {
-        log("AudioContext does not support setSinkId, falling back to audio element");
+        log(t("audio.outputContextUnsupported"));
     }
 
     if (window.audioElement?.setSinkId) {
         try {
             await window.audioElement.setSinkId(deviceId);
-            log(`AudioElement output set to device ${deviceId}`);
+            log(t("audio.outputSetAudioElement", {deviceId}));
             return true;
         } catch {
-            log("Failed to set audio context sink ID");
+            log(t("audio.outputElementFailed"));
         }
-    } else {log("Audio element does not support setSinkId, cannot set output device");}
-    log("No method available to set audio output device");
+    } else {log(t("audio.outputElementUnsupported"));}
+    log(t("audio.outputUnavailable"));
 
     return false;
 }

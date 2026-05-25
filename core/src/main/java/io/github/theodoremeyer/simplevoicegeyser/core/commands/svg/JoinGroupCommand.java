@@ -48,6 +48,12 @@ public final class JoinGroupCommand implements SubCommand {
             return true;
         }
 
+        if (!player.hasPermission("svg.vc.group")) {
+            sender.sendMessage(SvgCore.getPrefix() + SvgColor.RED +
+                    "You do not have permission to use groups.");
+            return true;
+        }
+
         String name = args.get("name");
         String password = args.get("password");
 

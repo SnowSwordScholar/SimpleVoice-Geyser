@@ -6,6 +6,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 
 public class ConfigFile extends SvgFile {
@@ -82,5 +83,13 @@ public class ConfigFile extends SvgFile {
     @Override
     public double getDouble(String path, double def) {
         return config.getDouble(path, def);
+    }
+
+    @Override
+    public List<String> getStringList(String path, List<String> def) {
+        if (!config.isList(path)) {
+            return def;
+        }
+        return config.getStringList(path);
     }
 }

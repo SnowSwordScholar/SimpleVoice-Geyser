@@ -3,33 +3,35 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>SimpleVoice-Geyser</title>
+    <title data-i18n="app.title">SimpleVoice-Geyser</title>
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/ptt.css">
     <link rel="icon" href="images/svg-temp.png" type="image/x-icon">
 </head>
 
 <body>
-    <h1>Join Simple Voice Chat</h1>
+    <h1 data-i18n="app.heading">Join Simple Voice Chat</h1>
     <div id="form-container">
         <form id="joinForm">
-            <label for="username">Username:</label>
+            <label for="username" data-i18n="form.username">Username:</label>
             <input type="text" id="username" name="username" required autocomplete="username">
 
-            <label for="password">Password:</label>
+            <label for="password" data-i18n="form.password">Password:</label>
             <input type="password" id="password" name="password" required autocomplete="svg-password">
 
-            <label for="mic">Select Microphone:</label>
+            <label for="mic" data-i18n="form.microphone">Select Microphone:</label>
             <select id="mic" name="mic">
-                <option disabled selected>Loading Mics</option>
+                <option disabled selected data-i18n="form.loadingMics">Loading Mics</option>
             </select>
 
-            <label for="speaker">Select Speaker:</label>
+            <label for="speaker" data-i18n="form.speaker">Select Speaker:</label>
             <select id="speaker" name="speaker">
-                <option disabled selected>Loading Speakers</option>
+                <option disabled selected data-i18n="form.loadingSpeakers">Loading Speakers</option>
             </select>
 
-            <button type="submit" id="joinbtn">Join</button>
+            <button type="button" id="refreshDevicesBtn" data-i18n="form.refreshDevices">Allow / Refresh Devices</button>
+
+            <button type="submit" id="joinbtn" data-i18n="form.join">Join</button>
         </form>
     </div>
     <noscript>
@@ -40,13 +42,13 @@
     </noscript>
     <div id="main-vc-container">
         <br>
-        <div id="status">Waiting to join...</div>
+        <div id="status" data-i18n="status.waiting">Waiting to join...</div>
         <div id="log"></div>
         <br>
         <div id="inputArea">
-            <label for="msgInput">Message</label>
-            <input type="text" id="msgInput" placeholder="Type a message..." />
-            <button id="messageButton">Send</button>
+            <label for="msgInput" data-i18n="chat.message">Message</label>
+            <input type="text" id="msgInput" placeholder="Type a message..." data-i18n-placeholder="chat.placeholder" />
+            <button id="messageButton" data-i18n="chat.send">Send</button>
         </div>
     </div>
     <br>
@@ -54,43 +56,43 @@
         <div id="controls-main">
             <div class="controls-card" id="micCard">
                 <div class="control-group">
-                    <span class="control-label">Microphone</span>
+                    <span class="control-label" data-i18n="controls.microphone">Microphone</span>
                     <div id="micControls">
-                        <button id="muteBtn" class="unmuted">Mute</button>
-                        <span id="micIndicator" title="Mic activity"></span>
+                        <button id="muteBtn" class="unmuted" data-i18n="controls.mute">Mute</button>
+                        <span id="micIndicator" title="Mic activity" data-i18n-title="controls.micActivity"></span>
                     </div>
                 </div>
             </div>
 
             <div class="controls-card">
                 <div class="control-group">
-                    <span class="control-label">Transmit Mode</span>
-                    <select id="transmitModeSelect" aria-label="Transmit mode">
-                        <option value="voice">Voice Activity</option>
-                        <option value="ptt">Push-To-Talk</option>
+                    <span class="control-label" data-i18n="controls.transmitMode">Transmit Mode</span>
+                    <select id="transmitModeSelect" aria-label="Transmit mode" data-i18n-aria-label="controls.transmitMode">
+                        <option value="voice" data-i18n="controls.voiceActivity">Voice Activity</option>
+                        <option value="ptt" data-i18n="controls.pushToTalk">Push-To-Talk</option>
                     </select>
                 </div>
             </div>
 
             <div class="controls-card controls-card-ptt dev-hidden" id="pttCard">
                 <div class="control-group" id="pttBindingControls">
-                    <span class="control-label">PTT Binding</span>
+                    <span class="control-label" data-i18n="controls.pttBinding">PTT Binding</span>
                     <div class="ptt-action-row">
-                        <button id="bindPttBtn" type="button">Bind Push-to-Talk</button>
-                        <button id="clearPttBtn" type="button">Clear Binding</button>
+                        <button id="bindPttBtn" type="button" data-i18n="controls.bindPtt">Bind Push-to-Talk</button>
+                        <button id="clearPttBtn" type="button" data-i18n="controls.clearBinding">Clear Binding</button>
                     </div>
-                    <small id="pttBindingLabel">No binding set. Use the hold button or add a binding.</small>
+                    <small id="pttBindingLabel" data-i18n="ptt.noBinding">No binding set. Use the hold button or add a binding.</small>
                     <label class="ptt-background-toggle">
                         <input type="checkbox" id="allowBackgroundPtt">
-                        <span>Allow background controller PTT</span>
+                        <span data-i18n="controls.allowBackgroundPtt">Allow background controller PTT</span>
                     </label>
                 </div>
 
                 <div class="control-group" id="pttControls">
-                    <span class="control-label">Push-to-Talk</span>
+                    <span class="control-label" data-i18n="controls.pushToTalk">Push-to-Talk</span>
                     <div>
-                        <button id="pushToTalkBtn" class="pttButton" type="button">Hold to Talk</button>
-                        <button id="fullscreenPttBtn" type="button">Fullscreen PTT</button>
+                        <button id="pushToTalkBtn" class="pttButton" type="button" data-i18n="controls.holdToTalk">Hold to Talk</button>
+                        <button id="fullscreenPttBtn" type="button" data-i18n="controls.fullscreenPtt">Fullscreen PTT</button>
                     </div>
                 </div>
             </div>
@@ -104,8 +106,16 @@
             </button>
             <div id="devContent">
                 <div class="control-group">
-                    <span class="control-label">Debug Audio</span>
-                    <button id="testSound" type="button">Test Sound</button>
+                    <span class="control-label" data-i18n="language.label">Language</span>
+                    <select id="languageSelect" aria-label="Language" data-i18n-aria-label="language.label">
+                        <option value="auto" data-i18n="language.auto">Browser default</option>
+                        <option value="en" data-i18n="language.english">English</option>
+                        <option value="zh" data-i18n="language.chinese">简体中文</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <span class="control-label" data-i18n="controls.debugAudio">Debug Audio</span>
+                    <button id="testSound" type="button" data-i18n="controls.testSound">Test Sound</button>
                 </div>
             </div>
         </div>
@@ -118,14 +128,11 @@
     </div>
 
     <div id="pttFullscreenOverlay" aria-hidden="true">
-        <button id="pushToTalkFullscreenBtn" class="pttButton" type="button">Hold to Talk</button>
-        <button id="exitFullscreenPttBtn" type="button">Exit Fullscreen</button>
+        <button id="pushToTalkFullscreenBtn" class="pttButton" type="button" data-i18n="controls.holdToTalk">Hold to Talk</button>
+        <button id="exitFullscreenPttBtn" type="button" data-i18n="controls.exitFullscreen">Exit Fullscreen</button>
     </div>
 
-    <script type="module">
-        import { start } from '/js/client.js';
-        start(); // manually triggers it
-    </script>
+    <script type="module" src="js/client.js"></script>
 
 </body>
 </html>

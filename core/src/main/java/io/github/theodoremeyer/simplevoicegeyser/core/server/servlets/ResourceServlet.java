@@ -32,6 +32,7 @@ public final class ResourceServlet extends HttpServlet {
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
 
         String path = req.getPathInfo();
+        setSecurityHeaders(resp);
 
         // Root request → serve index.html
         if (path == null || path.equals("/")) {
@@ -39,7 +40,7 @@ public final class ResourceServlet extends HttpServlet {
         }
 
         // Prevent directory traversal attacks
-        if (path.contains("..") || path.contains("\\")) {
+        if (path.indexOf('\0') >= 0 || path.contains("..") || path.contains("\\")) {
             resp.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
@@ -69,5 +70,20 @@ public final class ResourceServlet extends HttpServlet {
             // Stream file to client
             in.transferTo(resp.getOutputStream());
         }
+    }
+
+    private void setSecurityHeaders(HttpServletResponse resp) {
+        resp.setHeader("X-Content-Type-Options", "nosniff");
+        resp.setHeader("Referrer-Policy", "no-referrer");
+        resp.setHeader("Content-Security-Policy",
+                "default-src 'self'; " +
+                        "script-src 'self'; " +
+                        "style-src 'self' 'unsafe-inline'; " +
+                        "img-src 'self' data:; " +
+                        "connect-src 'self' ws: wss:; " +
+                        "media-src 'self' blob:; " +
+                        "object-src 'none'; " +
+                        "base-uri 'none'; " +
+                        "form-action 'self'");
     }
 }

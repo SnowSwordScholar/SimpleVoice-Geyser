@@ -9,15 +9,25 @@ client:
   # idle websocket timeout in minutes
   idletimeout: 2
 
-  # default: false
-  # Only allow bedrock players to join the chat
-  requireBedrock: false
-
   # default: true
+  # Only allow bedrock players to join the chat
+  requireBedrock: true
+
+  # default: false
   # Allows for the bedrock client to open a menu just by opening the emotes menu
   # WARNING: Make sure you have off-hand-emote turned off in geyser or there may
   #          be conflict
-  useEmoteForSVG: true
+  useEmoteForSVG: false
+
+  # default: false
+  # Allows web clients to send Minecraft chat messages through the player.
+  # Keep this disabled unless you trust the deployment and have chat filtering.
+  webChatEnabled: false
+
+  # default: auto
+  # Language for server-side Geyser forms and in-game hints.
+  # Values: auto, en_us, zh_cn
+  language: auto
 
 server:
 
@@ -38,10 +48,24 @@ server:
   # port server will run on.
   port: 8080
 
-  # default: 0.0.0.0
+  # default: 127.0.0.1
   # Address server binds to, use 127.0.0.1 to only connect from host device.
   # This is suggested to be changed only if you are running a proxy on the same network/device as the server to allow https/wss.
-  bind-address: 0.0.0.0
+  bind-address: 127.0.0.1
+
+  security:
+
+    # Only these browser origins may open the WebSocket. Empty allows same-host
+    # browser connections, which is usually correct behind a reverse proxy.
+    # Use ["*"] only for development.
+    allowedOrigins: []
+
+    # 960 16-bit mono samples = 1920 bytes. Anything larger is rejected.
+    maxBinaryMessageBytes: 1920
+
+    # Authentication throttling is applied per username and remote address.
+    maxAuthFailuresPerMinute: 5
+    authLockoutMinutes: 5
 
 # default: false
 # Debug logs

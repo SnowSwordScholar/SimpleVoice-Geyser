@@ -51,7 +51,7 @@ public final class CreateGroupCommand implements SubCommand {
             return true;
         }
 
-        if (!player.hasPermission("svg.vc.svg.create")) {
+        if (!player.hasPermission("svg.vc.group.create")) {
             sender.sendMessage(SvgCore.getPrefix() + SvgColor.RED +
                     "You do not have permission to create groups.");
             return true;
@@ -70,6 +70,12 @@ public final class CreateGroupCommand implements SubCommand {
         }
 
         Group.Type type = groupManager.stringToType(typeStr);
+
+        if (!groupManager.canCreate(player, typeStr, persistent)) {
+            sender.sendMessage(SvgCore.getPrefix() + SvgColor.RED +
+                    "You do not have permission to create this group type.");
+            return true;
+        }
 
         boolean created = groupManager.createGroup(
                 player,
