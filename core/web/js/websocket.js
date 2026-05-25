@@ -85,13 +85,16 @@ function createSocket(onStatusChange) {
         stopHeartbeat();
         log(t("ws.disconnected"));
         resetAudioState();
-        onStatusChange(false);
 
-        if (event?.code === 4003 || event?.reason === "fatal") {
+        const fatalClose = event?.code === 4003 || event?.reason === "fatal";
+        if (fatalClose) {
             stopReconnection();
         }
 
-        if (!manualClose && lastCredentials && reOpen) {
+        const shouldReconnect = !manualClose && lastCredentials && reOpen;
+        onStatusChange(false, null, shouldReconnect ? "reconnecting" : "disconnected");
+
+        if (shouldReconnect) {
             reconnectTimeout = setTimeout(() => {
                 log(t("ws.reconnecting"));
                 createSocket(onStatusChange);

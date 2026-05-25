@@ -448,6 +448,12 @@ export function initUI() {
             } else if (state === "waiting") {
                 pttController.reset();
                 updateWaitingForGameUi(message);
+            } else if (state === "reconnecting") {
+                setConnectionState("connecting");
+                statusEl.textContent = t("ws.reconnecting");
+                joinButton.textContent = t("form.leave");
+                micSelect.disabled = true;
+                speakerSelect.disabled = true;
             } else if (state === "presence") {
                 updatePresence(presence);
             } else {
