@@ -19,6 +19,10 @@ import {
     t
 } from "./i18n.js";
 
+const REMEMBER_CREDENTIALS_KEY = "svgRememberCredentials";
+const SAVED_USERNAME_KEY = "svgSavedUsername";
+const SAVED_PASSWORD_KEY = "svgSavedPassword";
+
 export function initUI() {
     const form = document.getElementById("joinForm");
     const logEl = document.getElementById("log");
@@ -28,6 +32,9 @@ export function initUI() {
     const micSelect = document.getElementById("mic");
     const refreshDevicesBtn = document.getElementById("refreshDevicesBtn");
     const joinButton = document.getElementById("joinbtn");
+    const rememberCredentials = document.getElementById("rememberCredentials");
+    const togglePasswordBtn = document.getElementById("togglePasswordBtn");
+    const clearLogBtn = document.getElementById("clearLogBtn");
     const muteBtn = document.getElementById("muteBtn");
     const micIndicator = document.getElementById("micIndicator");
     const sendBtn = document.getElementById("messageButton");
@@ -62,6 +69,7 @@ export function initUI() {
         logEl.scrollTop = logEl.scrollHeight;
     });
 
+    loadSavedCredentials();
     devContent.classList.add("dev-hidden");
     languageSelect.value = getLanguagePreference();
 
@@ -153,14 +161,70 @@ export function initUI() {
         muteBtn.classList.toggle("unmuted", !muted);
     }
 
+    function updatePasswordToggleLabel() {
+        const passwordVisible = form.password.type === "text";
+        togglePasswordBtn.textContent = t(passwordVisible ? "form.hidePassword" : "form.showPassword");
+    }
+
+    function loadSavedCredentials() {
+        if (readStorage(REMEMBER_CREDENTIALS_KEY) !== "true") {
+            return;
+        }
+
+        rememberCredentials.checked = true;
+        form.username.value = readStorage(SAVED_USERNAME_KEY) || "";
+        form.password.value = readStorage(SAVED_PASSWORD_KEY) || "";
+    }
+
+    function persistCredentials() {
+        if (rememberCredentials.checked) {
+            writeStorage(REMEMBER_CREDENTIALS_KEY, "true");
+            writeStorage(SAVED_USERNAME_KEY, form.username.value);
+            writeStorage(SAVED_PASSWORD_KEY, form.password.value);
+            return;
+        }
+
+        removeStorage(REMEMBER_CREDENTIALS_KEY);
+        removeStorage(SAVED_USERNAME_KEY);
+        removeStorage(SAVED_PASSWORD_KEY);
+    }
+
+    function readStorage(key) {
+        try {
+            return localStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    }
+
+    function writeStorage(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch {
+            // Ignore private browsing or locked storage.
+        }
+    }
+
+    function removeStorage(key) {
+        try {
+            localStorage.removeItem(key);
+        } catch {
+            // Ignore private browsing or locked storage.
+        }
+    }
+
+    function setConnectionState(state) {
+        connectionState = state;
+        document.body.dataset.connectionState = state;
+    }
+
     function updateConnectionUi(connected, username = null) {
         connecting = false;
         connectedUsername = connected ? username : null;
-        connectionState = connected ? "connected" : "disconnected";
+        setConnectionState(connected ? "connected" : "disconnected");
 
         if (connected) {
             statusEl.textContent = t("status.connectedAs", {username});
-            statusEl.style.backgroundColor = "#005f00";
             joinButton.textContent = t("form.leave");
             micSelect.disabled = true;
             speakerSelect.disabled = true;
@@ -168,7 +232,6 @@ export function initUI() {
         }
 
         statusEl.textContent = t("status.disconnected");
-        statusEl.style.backgroundColor = "#5f0000";
         joinButton.textContent = t("form.join");
         micSelect.disabled = false;
         speakerSelect.disabled = false;
@@ -177,9 +240,8 @@ export function initUI() {
     function updateConnectingUi() {
         connecting = true;
         connectedUsername = null;
-        connectionState = "connecting";
+        setConnectionState("connecting");
         statusEl.textContent = t("status.connecting");
-        statusEl.style.backgroundColor = "#333";
         joinButton.textContent = t("form.leave");
         micSelect.disabled = true;
         speakerSelect.disabled = true;
@@ -188,9 +250,8 @@ export function initUI() {
     function updateWaitingForGameUi(message = null) {
         connecting = false;
         connectedUsername = null;
-        connectionState = "waiting";
+        setConnectionState("waiting");
         statusEl.textContent = message || t("status.waitingForGame");
-        statusEl.style.backgroundColor = "#3f3f00";
         joinButton.textContent = t("form.leave");
         micSelect.disabled = false;
         speakerSelect.disabled = false;
@@ -248,6 +309,19 @@ export function initUI() {
         requestAudioPermissionAndRefreshDevices();
     });
 
+    rememberCredentials.addEventListener("change", () => {
+        persistCredentials();
+    });
+
+    togglePasswordBtn.addEventListener("click", () => {
+        form.password.type = form.password.type === "password" ? "text" : "password";
+        updatePasswordToggleLabel();
+    });
+
+    clearLogBtn.addEventListener("click", () => {
+        logEl.textContent = "";
+    });
+
     const pttController = createPttController({
         elements: {
             micCard,
@@ -289,6 +363,7 @@ export function initUI() {
         }
 
         updateConnectingUi();
+        persistCredentials();
 
         try {
             await ensureMicStarted();
@@ -359,6 +434,7 @@ export function initUI() {
         updateDefaultDeviceLabels();
         updateDevToggleLabel(!devContent.classList.contains("dev-hidden"));
         updateMuteButton();
+        updatePasswordToggleLabel();
         pttController.refreshLabels();
 
         switch (connectionState) {
@@ -386,4 +462,5 @@ export function initUI() {
 
     updateDevToggleLabel(false);
     updateMuteButton();
+    updatePasswordToggleLabel();
 }

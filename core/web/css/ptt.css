@@ -50,7 +50,7 @@
 .pttButton {
   min-width: 190px;
   font-weight: bold;
-  letter-spacing: 0.2px;
+  letter-spacing: 0;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
@@ -99,7 +99,7 @@
 #pushToTalkFullscreenBtn {
   width: min(82vw, 540px);
   height: min(58vh, 540px);
-  border-radius: 24px;
+  border-radius: 8px;
   font-size: clamp(24px, 5vw, 42px);
 }
 
