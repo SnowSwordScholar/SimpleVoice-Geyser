@@ -342,12 +342,12 @@ public final class JettyWebSocket {
             return false;
         }
 
-        if (!isBedrockAllowed()) {
+        if (!player.hasPermission("svg.vc.join")) {
+            closeOnError("Access Denied: Missing permission svg.vc.join.", true);
             return false;
         }
 
-        if (!player.hasPermission("svg.vc.join")) {
-            closeOnError("Access Denied: Missing permission svg.vc.join.", true);
+        if (!isBedrockAllowed()) {
             return false;
         }
 
@@ -403,6 +403,10 @@ public final class JettyWebSocket {
 
     private boolean isBedrockAllowed() {
         if (!SvgCore.getConfig().REQUIRE_BEDROCK.get()) {
+            return true;
+        }
+
+        if (player != null && player.hasPermission("svg.vc.bypassbedrock")) {
             return true;
         }
 
@@ -477,6 +481,11 @@ public final class JettyWebSocket {
 
         if (!SvgCore.getConfig().WEB_CHAT_ENABLED.get()) {
             sendMessage("error", "Web chat is disabled on this server.", false);
+            return;
+        }
+
+        if (player == null || !player.hasPermission("svg.vc.webchat")) {
+            sendMessage("error", "Access Denied: Missing permission svg.vc.webchat.", false);
             return;
         }
 

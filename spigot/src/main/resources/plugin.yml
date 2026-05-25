@@ -30,6 +30,14 @@ permissions:
     description: Allows player to join voice chat from browser
     default: false
 
+  svg.vc.bypassbedrock:
+    description: Allows non-Bedrock players to use the browser voice chat when Bedrock-only mode is enabled
+    default: false
+
+  svg.vc.webchat:
+    description: Allows player to send Minecraft chat messages from the browser voice chat page
+    default: false
+
   svg.vc.group:
     description: Allows player to use voice chat group creation
     default: false

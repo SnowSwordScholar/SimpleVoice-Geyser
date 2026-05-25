@@ -11,6 +11,7 @@ client:
 
   # default: true
   # Only allow bedrock players to join the chat
+  # Players with svg.vc.bypassbedrock can bypass this restriction.
   requireBedrock: true
 
   # default: false
@@ -21,6 +22,7 @@ client:
 
   # default: false
   # Allows web clients to send Minecraft chat messages through the player.
+  # Players also need svg.vc.webchat.
   # Keep this disabled unless you trust the deployment and have chat filtering.
   webChatEnabled: false
 

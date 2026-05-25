@@ -226,6 +226,7 @@ const dictionaries = {
             "Access Denied: You must be a Bedrock player to join!": "拒绝访问：必须是基岩版玩家才能加入。",
             "Access Denied: Failed to Join.": "拒绝访问：加入失败。",
             "Access Denied: You must be authenticated.": "拒绝访问：你必须先完成认证。",
+            "Access Denied: Missing permission svg.vc.webchat.": "拒绝访问：缺少 svg.vc.webchat 权限。",
             "Authenticated. Waiting for Minecraft client to join.": "认证成功，正在等待 Minecraft 客户端加入。",
             "Authenticated. Waiting for Simple Voice Chat connection.": "认证成功，正在等待 Simple Voice Chat 连接。",
             "Minecraft client left the game. Waiting for it to rejoin.": "Minecraft 客户端已离开游戏，正在等待重新加入。",
