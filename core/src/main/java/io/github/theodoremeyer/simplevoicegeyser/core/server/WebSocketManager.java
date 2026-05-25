@@ -138,6 +138,37 @@ public final class WebSocketManager {
         JettyWebSocket socket = sockets.get(player.getUniqueId());
         if (socket != null) {
             socket.tryAttachVoiceBridge();
+            socket.receiveViewerPresence(player.getName() + " has a web voice tab open.");
+        }
+    }
+
+    /**
+     * Broadcasts an in-game chat message to authorized web clients.
+     * @param senderUuid in-game sender UUID
+     * @param displayName in-game display name
+     * @param message sanitized message
+     */
+    public void broadcastMinecraftChat(UUID senderUuid, String displayName, String message) {
+        for (Map.Entry<UUID, JettyWebSocket> entry : sockets.entrySet()) {
+            JettyWebSocket socket = entry.getValue();
+            if (socket != null) {
+                socket.receiveMinecraftChat(displayName, message);
+            }
+        }
+    }
+
+    /**
+     * Broadcasts a web chat message to authorized web clients.
+     * @param displayName web sender display name
+     * @param message sanitized message
+     * @param senderUuid web sender UUID
+     */
+    public void broadcastWebChat(String displayName, String message, UUID senderUuid) {
+        for (Map.Entry<UUID, JettyWebSocket> entry : sockets.entrySet()) {
+            JettyWebSocket socket = entry.getValue();
+            if (socket != null) {
+                socket.receiveMinecraftChat(displayName, message);
+            }
         }
     }
 

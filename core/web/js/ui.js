@@ -5,6 +5,7 @@ import {
     setOutputDevice,
     setPttActiveProvider,
     setTransmitModeProvider,
+    setVadSettings,
     startMic,
     stopMic,
     toggleMute
@@ -22,6 +23,8 @@ import {
 const REMEMBER_CREDENTIALS_KEY = "svgRememberCredentials";
 const SAVED_USERNAME_KEY = "svgSavedUsername";
 const SAVED_PASSWORD_KEY = "svgSavedPassword";
+const VAD_THRESHOLD_KEY = "svgVadThreshold";
+const VAD_DISABLED_KEY = "svgVadDisabled";
 
 export function initUI() {
     const form = document.getElementById("joinForm");
@@ -40,6 +43,9 @@ export function initUI() {
     const sendBtn = document.getElementById("messageButton");
     const micCard = document.getElementById("micCard");
     const transmitModeSelect = document.getElementById("transmitModeSelect");
+    const voiceThreshold = document.getElementById("voiceThreshold");
+    const voiceThresholdValue = document.getElementById("voiceThresholdValue");
+    const disableVoiceThreshold = document.getElementById("disableVoiceThreshold");
     const pttCard = document.getElementById("pttCard");
     const pttBindingControls = document.getElementById("pttBindingControls");
     const bindPttBtn = document.getElementById("bindPttBtn");
@@ -83,6 +89,7 @@ export function initUI() {
     });
 
     setMicIndicator(micIndicator);
+    loadVadSettings();
 
     async function populateAudioDevices() {
         const savedMic = localStorage.getItem("preferredMic");
@@ -218,6 +225,32 @@ export function initUI() {
         document.body.dataset.connectionState = state;
     }
 
+    function thresholdSliderToEnergy(value) {
+        return Math.max(1, Number(value) || 8) / 100000;
+    }
+
+    function updateVadSettings() {
+        const sliderValue = Math.max(1, Number(voiceThreshold.value) || 8);
+        const disabled = disableVoiceThreshold.checked;
+        voiceThresholdValue.textContent = disabled ? t("controls.thresholdOff") : String(sliderValue);
+        voiceThreshold.disabled = disabled;
+        localStorage.setItem(VAD_THRESHOLD_KEY, String(sliderValue));
+        localStorage.setItem(VAD_DISABLED_KEY, disabled ? "true" : "false");
+        setVadSettings({
+            enabled: !disabled,
+            threshold: thresholdSliderToEnergy(sliderValue)
+        });
+    }
+
+    function loadVadSettings() {
+        const savedThreshold = Number(localStorage.getItem(VAD_THRESHOLD_KEY));
+        if (Number.isFinite(savedThreshold) && savedThreshold >= 1 && savedThreshold <= 30) {
+            voiceThreshold.value = String(savedThreshold);
+        }
+        disableVoiceThreshold.checked = localStorage.getItem(VAD_DISABLED_KEY) === "true";
+        updateVadSettings();
+    }
+
     function updateConnectionUi(connected, username = null) {
         connecting = false;
         connectedUsername = connected ? username : null;
@@ -322,6 +355,14 @@ export function initUI() {
         logEl.textContent = "";
     });
 
+    voiceThreshold.addEventListener("input", () => {
+        updateVadSettings();
+    });
+
+    disableVoiceThreshold.addEventListener("change", () => {
+        updateVadSettings();
+    });
+
     const pttController = createPttController({
         elements: {
             micCard,
@@ -401,13 +442,23 @@ export function initUI() {
     });
 
     sendBtn.addEventListener("click", () => {
+        sendChatInput();
+    });
+
+    inputEl.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            sendChatInput();
+        }
+    });
+
+    function sendChatInput() {
         const msg = inputEl.value.trim();
         if (!msg) return;
 
         sendChat(msg);
-        log(t("chat.you", {message: msg}));
         inputEl.value = "";
-    });
+    }
 
     muteBtn.addEventListener("click", () => {
         muted = toggleMute();
@@ -435,6 +486,7 @@ export function initUI() {
         updateDevToggleLabel(!devContent.classList.contains("dev-hidden"));
         updateMuteButton();
         updatePasswordToggleLabel();
+        updateVadSettings();
         pttController.refreshLabels();
 
         switch (connectionState) {

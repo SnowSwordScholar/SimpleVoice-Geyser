@@ -120,6 +120,20 @@
                     </div>
                 </div>
 
+                <div class="controls-card" id="voiceThresholdCard">
+                    <div class="control-group">
+                        <div class="control-row">
+                            <span class="control-label" data-i18n="controls.voiceThreshold">Voice threshold</span>
+                            <output id="voiceThresholdValue">8</output>
+                        </div>
+                        <input type="range" id="voiceThreshold" min="1" max="30" step="1" value="8" data-i18n-aria-label="controls.voiceThreshold">
+                        <label class="checkbox-row compact">
+                            <input type="checkbox" id="disableVoiceThreshold">
+                            <span data-i18n="controls.disableVoiceThreshold">Always transmit in voice activity mode</span>
+                        </label>
+                    </div>
+                </div>
+
                 <div class="controls-card controls-card-ptt dev-hidden" id="pttCard">
                     <div class="control-group" id="pttBindingControls">
                         <span class="control-label" data-i18n="controls.pttBinding">PTT Binding</span>

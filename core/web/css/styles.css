@@ -39,10 +39,23 @@ body {
   line-height: 1.5;
 }
 
+body,
+button,
+input,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
 button,
 input,
 select {
   font: inherit;
+}
+
+input[type="range"] {
+  min-height: 28px;
+  padding: 0;
+  accent-color: var(--accent);
 }
 
 button {
@@ -102,6 +115,7 @@ a:hover {
   width: min(1120px, calc(100% - 32px));
   margin: 0 auto;
   padding: 28px 0 24px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
 }
 
 .app-header {
@@ -232,6 +246,11 @@ label,
   font-size: 13px;
 }
 
+.checkbox-row.compact {
+  align-items: flex-start;
+  line-height: 1.35;
+}
+
 .checkbox-row input,
 .ptt-background-toggle input {
   width: 16px;
@@ -329,6 +348,24 @@ label,
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
+}
+
+.control-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.control-row output {
+  min-width: 42px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #101418;
+  color: var(--text);
+  padding: 3px 8px;
+  text-align: center;
 }
 
 #micControls {
@@ -466,5 +503,82 @@ label,
 
   #inputArea label {
     margin-bottom: -4px;
+  }
+}
+
+@media (max-width: 560px) {
+  .app-shell {
+    width: 100%;
+    padding: 10px 8px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-header {
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .eyebrow {
+    font-size: 11px;
+  }
+
+  h1 {
+    font-size: 23px;
+  }
+
+  .status-pill {
+    width: 100%;
+    align-items: flex-start;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+
+  .workspace-grid {
+    gap: 10px;
+  }
+
+  .panel-heading {
+    min-height: 46px;
+    padding: 11px 12px;
+  }
+
+  .connection-panel form,
+  #controls-main,
+  #controls-dev {
+    padding: 12px;
+  }
+
+  .session-panel {
+    min-height: 360px;
+  }
+
+  #log {
+    min-height: 210px;
+    max-height: 36vh;
+    padding: 12px;
+    font-size: 12px;
+  }
+
+  #inputArea {
+    grid-template-columns: minmax(0, 1fr) 72px;
+    gap: 8px;
+    padding: 10px 12px 12px;
+  }
+
+  #inputArea label {
+    grid-column: 1 / -1;
+  }
+
+  button,
+  input,
+  select {
+    min-height: 44px;
+  }
+
+  .button-ghost {
+    min-height: 36px;
+  }
+
+  .controls-card {
+    padding: 12px;
   }
 }

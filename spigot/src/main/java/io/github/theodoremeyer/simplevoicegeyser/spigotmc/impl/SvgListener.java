@@ -8,6 +8,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
@@ -34,5 +35,15 @@ public class SvgListener implements Listener {
         if (player != null) {
             SvgCore.getPlayerManager().removePlayer(player);
         }
+    }
+
+    @EventHandler
+    public void onChat(AsyncPlayerChatEvent event) {
+        Player player = event.getPlayer();
+        SvgCore.getWsManager().broadcastMinecraftChat(
+                player.getUniqueId(),
+                player.getName(),
+                event.getMessage()
+        );
     }
 }

@@ -83,10 +83,13 @@ public final class JettyWebSocket {
      */
     private SvgPlayer player;
     /**
-     * Whether the user has logged in and the voice bridge is active
+     * Whether the voice bridge is active.
      */
-    private boolean authenticated = false;
+    private boolean voiceAttached = false;
     private boolean loginAccepted = false;
+    private boolean webChatAllowed = false;
+    private boolean joinAllowed = false;
+    private boolean webPresenceNotified = false;
     /**
      * AudioSender associated with this.
      */
@@ -199,7 +202,7 @@ public final class JettyWebSocket {
             return;
         }
 
-        if (!authenticated || uuid == null) return; //make sure they signed in
+        if (!loginAccepted || !voiceAttached || uuid == null) return; //make sure they signed in
 
         if (length != AUDIO_FRAME_BYTES) {
             SvgCore.getLogger().warning("[WebSocket] Dropped invalid audio frame size from " + uuid + ": " + length);
@@ -224,7 +227,7 @@ public final class JettyWebSocket {
             String displayName = (username != null) ? username : uuid.toString();
             SvgCore.getLogger().info("[WebSocket] WebSocket for " + displayName + " closed: " + statusCode + " - " + reason);
 
-            if (authenticated || audioSender != null) {
+            if (voiceAttached || audioSender != null) {
                 detachVoiceBridge();
             }
         } else {
@@ -315,9 +318,9 @@ public final class JettyWebSocket {
             SvgCore.getGroupManager().rememberJoinedGroup(player);
         }
 
-        if (authenticated || audioSender != null) {
-            detachVoiceBridge();
-        }
+            if (voiceAttached || audioSender != null) {
+                detachVoiceBridge();
+            }
 
         player = null;
         sendMessage("waiting", message == null ? PLAYER_LEFT_WAITING_MESSAGE : message, false);
@@ -329,7 +332,9 @@ public final class JettyWebSocket {
             return false;
         }
 
-        if (authenticated && audioSender != null) {
+        refreshOnlinePermissions();
+
+        if (voiceAttached && audioSender != null) {
             return true;
         }
 
@@ -342,9 +347,15 @@ public final class JettyWebSocket {
             return false;
         }
 
-        if (!player.hasPermission("svg.vc.join")) {
+        if (!joinAllowed) {
             closeOnError("Access Denied: Missing permission svg.vc.join.", true);
             return false;
+        }
+
+        if (!webPresenceNotified) {
+            player.sendMessage(SvgCore.getPrefix() + SvgColor.translateAltColorCodes('&',
+                    "Web voice tab is online for this account."));
+            webPresenceNotified = true;
         }
 
         if (!isBedrockAllowed()) {
@@ -394,7 +405,7 @@ public final class JettyWebSocket {
             return false;
         }
 
-        authenticated = true;
+        voiceAttached = true;
         cancelAttachRetry();
         sendMessage("status", "Connected as " + player.getName() + ".", false);
         SvgCore.getLogger().info("[WebSocket] " + player.getName() + " attached voice bridge with UUID: " + uuid);
@@ -434,7 +445,7 @@ public final class JettyWebSocket {
         SvgCore.getBridge().unregisterAudioSender(uuid);
         SvgCore.getBridge().unregisterAudioListener(uuid);
         audioSender = null;
-        authenticated = false;
+        voiceAttached = false;
     }
 
     private void scheduleAttachRetry() {
@@ -447,12 +458,18 @@ public final class JettyWebSocket {
 
         attachRetryTask = ATTACH_RETRY_EXECUTOR.scheduleAtFixedRate(() -> {
             try {
-                if (session == null || !session.isOpen() || !loginAccepted || authenticated) {
+                if (session == null || !session.isOpen() || !loginAccepted || voiceAttached) {
                     cancelAttachRetry();
                     return;
                 }
 
                 if (System.currentTimeMillis() > attachRetryDeadline) {
+                    if (joinAllowed || webChatAllowed) {
+                        attachRetryDeadline = System.currentTimeMillis()
+                                + Duration.ofSeconds(Math.max(5, SvgCore.getConfig().VC_TIMEOUT.get())).toMillis();
+                        sendMessage("waiting", WAITING_FOR_PLAYER_MESSAGE, false);
+                        return;
+                    }
                     closeOnError("Timeout: You didn’t join the server in time.", false);
                     cancelAttachRetry();
                     return;
@@ -474,7 +491,7 @@ public final class JettyWebSocket {
 
     private void chat(JSONObject json) {
         String chatMessage = json.optString("message", "").trim();
-        if (!authenticated) { //if they are signed in
+        if (!loginAccepted || uuid == null) {
             sendMessage("error", "Access Denied: You must be authenticated.", false);
             return;
         }
@@ -484,7 +501,9 @@ public final class JettyWebSocket {
             return;
         }
 
-        if (player == null || !player.hasPermission("svg.vc.webchat")) {
+        refreshOnlinePermissions();
+
+        if (!webChatAllowed) {
             sendMessage("error", "Access Denied: Missing permission svg.vc.webchat.", false);
             return;
         }
@@ -505,13 +524,62 @@ public final class JettyWebSocket {
             }
 
             if (player != null) {
-                sendMessage("chat", "You: " + chatMessage, false);
-                broadcastWebChat(displayName, chatMessage);
+                broadcastWebChat(displayName, chatMessage, uuid);
             } else {
-                sendMessage("error", "You are Not in Game. Sent message", false);
-                broadcastWebChat(displayName, chatMessage);
+                broadcastWebChat(displayName, chatMessage, uuid);
             }
         }
+    }
+
+    private void refreshOnlinePermissions() {
+        if (uuid == null) {
+            return;
+        }
+
+        SvgPlayer onlinePlayer = SvgCore.getPlayerManager().getPlayer(uuid);
+        if (onlinePlayer == null) {
+            return;
+        }
+
+        player = onlinePlayer;
+        joinAllowed = joinAllowed || onlinePlayer.hasPermission("svg.vc.join");
+        webChatAllowed = webChatAllowed || onlinePlayer.hasPermission("svg.vc.webchat");
+    }
+
+    /**
+     * Checks whether this authenticated web session may receive web chat.
+     * @return true when chat relay is enabled and the account has permission
+     */
+    public boolean canReceiveWebChat() {
+        refreshOnlinePermissions();
+        return loginAccepted
+                && session != null
+                && session.isOpen()
+                && SvgCore.getConfig().WEB_CHAT_ENABLED.get()
+                && webChatAllowed;
+    }
+
+    /**
+     * Sends an in-game chat line to this web session.
+     * @param displayName sender display name
+     * @param message chat message
+     */
+    public void receiveMinecraftChat(String displayName, String message) {
+        if (!canReceiveWebChat()) {
+            return;
+        }
+        sendMessage("chat", sanitizeChat(displayName) + ": " + sanitizeChat(message), false);
+    }
+
+    /**
+     * Sends a non-fatal presence/status line to this web session.
+     * @param message status message
+     */
+    public void receiveViewerPresence(String message) {
+        if (!loginAccepted || session == null || !session.isOpen()) {
+            return;
+        }
+        sendMessage("info", message, false);
     }
 
     private boolean isAllowedOrigin(Session session) {
@@ -709,11 +777,12 @@ public final class JettyWebSocket {
                 lower == 'x';
     }
 
-    private void broadcastWebChat(String displayName, String chatMessage) {
+    private void broadcastWebChat(String displayName, String chatMessage, UUID senderUuid) {
         String message = "[Web Chat] " + displayName + ": " + chatMessage;
         for (SvgPlayer p : SvgCore.getPlayerManager().getAllPlayers()) {
             p.sendMessage(message);
         }
+        SvgCore.getWsManager().broadcastWebChat(displayName, chatMessage, senderUuid);
         SvgCore.getLogger().info(message);
     }
 

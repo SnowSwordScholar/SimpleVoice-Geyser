@@ -26,6 +26,8 @@ let available = 0;
 let micIndicator = null;
 let isPttActive = () => true;
 let getTransmitMode = () => "voice"; // injected from controller
+let vadEnabled = true;
+let vadThreshold = 0.00008;
 
 export async function initAudio() {
     audioContext = new AudioContext({ sampleRate: 48000 });
@@ -82,6 +84,7 @@ export async function startMic(deviceId) {
 
     micSource.connect(micNode);
     micNode.port.onmessage = handleMicMessage;
+    pushVadSettings();
 }
 
 function handleMicMessage(event) {
@@ -151,6 +154,20 @@ function shouldSendPacket(mode, speech, pttActive) {
     }
 
     return true;
+}
+
+export function setVadSettings({enabled = true, threshold = 0.00008} = {}) {
+    vadEnabled = enabled;
+    vadThreshold = threshold;
+    pushVadSettings();
+}
+
+function pushVadSettings() {
+    micNode?.port.postMessage({
+        type: "vad-settings",
+        enabled: vadEnabled,
+        threshold: vadThreshold
+    });
 }
 
 export function stopMic() {

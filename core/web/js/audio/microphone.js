@@ -4,6 +4,22 @@ class Microphone extends AudioWorkletProcessor {
 
         // Hangover counter (measured in render quanta)
         this._hangover = 0;
+        this.startThreshold = 0.00008;
+        this.stopThreshold = 0.00004;
+        this.vadEnabled = true;
+
+        this.port.onmessage = (event) => {
+            if (event.data?.type !== "vad-settings") {
+                return;
+            }
+
+            this.vadEnabled = event.data.enabled !== false;
+            const threshold = Number(event.data.threshold);
+            if (Number.isFinite(threshold) && threshold >= 0) {
+                this.startThreshold = threshold;
+                this.stopThreshold = threshold * 0.5;
+            }
+        };
     }
 
     process(inputs) {
@@ -20,15 +36,15 @@ class Microphone extends AudioWorkletProcessor {
         const energy = sum / input.length;
 
         // ---- 2) VAD thresholds (hysteresis) ----
-        const START_THRESHOLD = 0.00008; // speech starts
-        const STOP_THRESHOLD  = 0.00004; // speech ends
         const HANGOVER_FRAMES = 18;       // ~31.5 ms @ 128 frames
 
         // ---- 3) Hangover-based VAD ----
-        if (energy > START_THRESHOLD) {
+        if (!this.vadEnabled) {
+            this._hangover = HANGOVER_FRAMES;
+        } else if (energy > this.startThreshold) {
             // Strong speech → refresh hangover
             this._hangover = HANGOVER_FRAMES;
-        } else if (energy < STOP_THRESHOLD && this._hangover > 0) {
+        } else if (energy < this.stopThreshold && this._hangover > 0) {
             // Quiet AND hangover active → decay
             this._hangover--;
         }
